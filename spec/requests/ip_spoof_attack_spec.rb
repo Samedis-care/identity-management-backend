@@ -11,7 +11,8 @@ RSpec.describe 'Client-IP / X-Forwarded-For mismatch', type: :request do
   let(:spoofed_headers) { { 'HTTP_CLIENT_IP' => '1.2.3.4', 'HTTP_X_FORWARDED_FOR' => '5.6.7.8' } }
   let(:error) { ActionDispatch::RemoteIp::IpSpoofAttackError.new('IP spoofing attack?!') }
 
-  it 'is raised by the middleware stack, with no controller frame (why a rescue_from cannot handle it)' do
+  it 'is raised by the middleware stack, with no controller frame (why a rescue_from cannot handle it)',
+     :aggregate_failures do
     expect { get '/health', headers: spoofed_headers }
       .to raise_error(ActionDispatch::RemoteIp::IpSpoofAttackError) { |e| expect(e.backtrace.grep(%r{app/controllers})).to be_empty }
   end
