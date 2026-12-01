@@ -52,3 +52,250 @@ ru:
           attributes: {}
         user:
           attributes: {}
+devise:
+  mailer:
+    email_change_confirm: ''
+    recovery_instructions:
+      subject: ''
+      action: ''
+      header: ''
+      message: ''
+      started: ''
+    reset_password_instructions:
+      header: ''
+      subject: ''
+      action: ''
+      validity: ''
+      message_2_html: ''
+      message_1_html: ''
+      thanks: ''
+    confirmation_email_change:
+      message: ''
+      action: ''
+      subject: ''
+      header: ''
+    confirmation_instructions:
+      action: ''
+      header: ''
+      message: ''
+      subject: ''
+    send_password:
+      link_text: ''
+      subject: ''
+      message: ''
+    registered: ''
+    unlock_instructions:
+      message: ''
+      header: ''
+      subject: ''
+      action: ''
+    email_change:
+      subject: ''
+      message_html: ''
+      header: ''
+    recovery_email_confirm: ''
+    recovery_confirmation_instructions:
+      message: ''
+      action: ''
+      header: ''
+      subject: ''
+    password_change:
+      subject: ''
+      header: ''
+      message_html: ''
+    account_confirm_resend: ''
+    reset_password_msg: ''
+    account_confirm: ''
+  user:
+    recaptcha_invalid: ''
+    unverified: ''
+mongoid:
+  attributes:
+    user:
+      write_protected: ''
+      active: ''
+      provider: ''
+      first_name: ''
+      password: ''
+      password_confirmation: ''
+      sign_in_count: ''
+      gender: ''
+      locale: ''
+      confirmed_at: ''
+      created_at: ''
+      deleted: ''
+      last_name: ''
+      system: ''
+      email: ''
+    actor:
+      short_name: ''
+  models:
+    actors/group:
+      one: ''
+      other: ''
+    actors/tenant:
+      one: ''
+      other: ''
+    role:
+      one: ''
+      other: ''
+    user:
+      one: ''
+      other: ''
+    actors/ou:
+      one: ''
+      other: ''
+    actors/mapping:
+      one: ''
+      other: ''
+    actors/app:
+      one: ''
+      other: ''
+    functionality:
+      one: ''
+      other: ''
+    actor:
+      one: ''
+      other: ''
+    actors/container_users:
+      one: ''
+      other: ''
+    actors/organization:
+      one: ''
+      other: ''
+    actors/container_enterprises:
+      one: ''
+      other: ''
+    actors/container_apps:
+      one: ''
+      other: ''
+    doorkeeper/access_token:
+      one: ''
+      other: ''
+    actors/container_tenants:
+      one: ''
+      other: ''
+  errors:
+    messages:
+      confirmation: ''
+      message_title: ''
+      document_not_found:
+        summary: ''
+        message: ''
+        resolution: ''
+        summary_title: ''
+      summary_title: ''
+      contains_html_tags: ''
+      resolution_title: ''
+    models:
+      role:
+        attributes:
+          title:
+            taken: ''
+            blank: ''
+          description:
+            blank: ''
+      user:
+        attributes:
+          password:
+            too_weak: ''
+            blank: ''
+            too_short: ''
+          password_confirmation:
+            blank: ''
+          last_name:
+            blank: ''
+          email:
+            taken: ''
+            syntax: ''
+            already_confirmed: ''
+            blank: ''
+          first_name:
+            blank: ''
+      actor:
+        attributes:
+          short_name:
+            blank: ''
+          name:
+            uniqueness: ''
+          parent_id:
+            invalid: ''
+      functionality:
+        attributes:
+          ident:
+            taken: ''
+      content:
+        attributes:
+          name:
+            uniqueness: ''
+errors:
+  user:
+    recovery_token:
+      unset: ''
+      recovery_email_unset: ''
+      no_match: ''
+      expired: ''
+      decode_error: ''
+      verification_error: ''
+    quit_failed: ''
+    leaving_tenant_failed: ''
+  email:
+    confirmation: ''
+    blacklisted: ''
+  actor:
+    name_is_invalid: ''
+  invalid_app: ''
+  undeletable:
+    one: ''
+    other: ''
+  attributes:
+    system:
+      protected: ''
+    write_protected:
+      protected: ''
+  messages:
+    contains_html_tags: ''
+  missing_app: ''
+  actor_role:
+    actor:
+      may_have_roles: ''
+json_api:
+  argument_error: ''
+  path_collision_error: ''
+  maintenance_readonly_error: ''
+  malformed_csv_error: ''
+  oauth_failed: ''
+  database_error: ''
+  oauth_error: ''
+  maintenance_error: ''
+  oauth_untrusted_email: ''
+  gridfilter_error: ''
+  general_error: ''
+  authorization_error: ''
+  smtp_syntax_error: ''
+  record_not_found_error: ''
+  object_id_invalid_error: ''
+auth:
+  error:
+    forbidden: ''
+    unauthenticated: ''
+    otp_required: ''
+    unauthorized_tenant: ''
+    password_token_invalid: ''
+    confirmation_token_invalid: ''
+    unauthorized: ''
+    invalid_request: ''
+    token_expired: ''
+    token_invalid: ''
+    otp_too_many_tries: ''
+    otp_invalid: ''
+    missing_tenant_context: ''
+    grant_type_invalid: ''
+    account_locked: ''
+    social_missing_params: ''
+    login_incorrect: ''
+mailer:
+  regards: ''
+  greeting: ''
+  footer_html: ''
+  manual_link_instructions: ''
