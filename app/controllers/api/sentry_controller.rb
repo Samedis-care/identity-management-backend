@@ -6,19 +6,28 @@ class Api::SentryController < ApplicationController
     # raw_post (not body.read) so the envelope survives rack parameter parsing
     envelope = request.raw_post.to_s
 
+    # Check the configuration first: an unset DSN is our own misconfiguration and stays an error
+    # (reported to Sentry), unlike garbage sent by a client below.
+    raise 'Sentry tunnel is not configured' if sentry_host.blank? || sentry_project_ids.empty?
+
     piece = envelope.split("\n").first
     header = JSON.parse(piece) rescue {}
+    header = {} unless header.is_a?(Hash)
 
-    dsn = URI.parse(header['dsn'] || '')
-    project_id = dsn.path.tr('/', '')
+    # This endpoint is unauthenticated and reachable by scanners. Anything that is not an envelope
+    # for our own DSN is a client error: answer 400 without raising, because the rescue below
+    # reports to Sentry and a single bot once produced 2000+ events in 5 hours.
+    dsn = begin
+      URI.parse(header['dsn'].to_s)
+    rescue URI::InvalidURIError
+      nil
+    end
+    project_id = dsn&.path.to_s.tr('/', '')
+    return head :bad_request if dsn.nil? || dsn.hostname != sentry_host || sentry_project_ids.exclude?(project_id)
 
     header['forwarded_for'] = request.remote_ip
     # binary concat, envelopes may contain attachments/non ascii payloads
     envelope = JSON.generate(header).b + envelope[piece.to_s.length..].to_s.b
-
-    raise 'Sentry tunnel is not configured' if sentry_host.blank? || sentry_project_ids.empty?
-    raise "Invalid sentry hostname: #{dsn.hostname}" if dsn.hostname != sentry_host
-    raise "Invalid sentry project id: #{project_id}" unless sentry_project_ids.include?(project_id)
 
     upstream_sentry_uri = URI("https://#{sentry_host}/api/#{project_id}/envelope/")
 
