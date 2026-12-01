@@ -5,8 +5,9 @@ Sentry.init do |config|
 
   config.excluded_exceptions += [
     "Puma::HttpParserError",
-    # Client-IP header that disagrees with X-Forwarded-For: raised by the RemoteIp middleware, outside
-    # every controller rescue, reachable by anyone without credentials. Junk traffic, not a bug.
+    # Client-IP header that disagrees with X-Forwarded-For: raised by the first request.remote_ip call
+    # (the lazy GetIp from the RemoteIp middleware), outside every controller rescue, reachable by
+    # anyone without credentials. Junk traffic, not a bug.
     'ActionDispatch::RemoteIp::IpSpoofAttackError'
   ]
 
