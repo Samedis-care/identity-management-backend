@@ -7,6 +7,7 @@ require 'rails_helper'
 RSpec.describe 'Sentry tunnel' do
   let(:dsn) { 'https://abc123@sentry.domain.local/2' }
   let(:path) { '/api/error-reporting' }
+  let(:envelope_headers) { { 'CONTENT_TYPE' => 'application/x-sentry-envelope' } }
 
   def envelope(dsn_value)
     header = dsn_value.nil? ? {} : { dsn: dsn_value }
@@ -37,31 +38,37 @@ RSpec.describe 'Sentry tunnel' do
   end
 
   context 'with an empty body' do
-    let(:post_body) { post path, params: '', headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' } }
+    let(:post_body) { post path, params: '', headers: envelope_headers }
+
+    it_behaves_like 'a rejected request'
+  end
+
+  context 'with a binary body that is not valid UTF-8' do
+    let(:post_body) { post path, params: "\xFF\xFE\x00\n\x80".b, headers: envelope_headers }
 
     it_behaves_like 'a rejected request'
   end
 
   context 'with a header that is valid JSON but not an object' do
-    let(:post_body) { post path, params: "[1,2]\n{}", headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' } }
+    let(:post_body) { post path, params: "[1,2]\n{}", headers: envelope_headers }
 
     it_behaves_like 'a rejected request'
   end
 
   context 'with an unparsable dsn' do
-    let(:post_body) { post path, params: envelope('http://bad host/2'), headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' } }
+    let(:post_body) { post path, params: envelope('http://bad host/2'), headers: envelope_headers }
 
     it_behaves_like 'a rejected request'
   end
 
   context 'with a dsn for another host' do
-    let(:post_body) { post path, params: envelope('https://abc123@evil.example.com/2'), headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' } }
+    let(:post_body) { post path, params: envelope('https://abc123@evil.example.com/2'), headers: envelope_headers }
 
     it_behaves_like 'a rejected request'
   end
 
   context 'with a dsn for another project id' do
-    let(:post_body) { post path, params: envelope('https://abc123@sentry.domain.local/99'), headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' } }
+    let(:post_body) { post path, params: envelope('https://abc123@sentry.domain.local/99'), headers: envelope_headers }
 
     it_behaves_like 'a rejected request'
   end
@@ -76,7 +83,7 @@ RSpec.describe 'Sentry tunnel' do
     end
 
     it 'forwards it to the project envelope endpoint and answers 200', :aggregate_failures do
-      post path, params: envelope(dsn), headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' }
+      post path, params: envelope(dsn), headers: envelope_headers
 
       expect(response).to have_http_status(:ok)
       expect(Net::HTTP).to have_received(:start).with('sentry.domain.local', 443, hash_including(use_ssl: true))
@@ -87,7 +94,7 @@ RSpec.describe 'Sentry tunnel' do
     let(:dsn) { '' }
 
     it 'is still an error and is reported', :aggregate_failures do
-      post path, params: envelope('https://abc123@sentry.domain.local/2'), headers: { 'CONTENT_TYPE' => 'application/x-sentry-envelope' }
+      post path, params: envelope('https://abc123@sentry.domain.local/2'), headers: envelope_headers
 
       expect(response).to have_http_status(:internal_server_error)
       expect(Sentry).to have_received(:capture_exception)
