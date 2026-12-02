@@ -21,6 +21,19 @@ RSpec.describe Role, '#valid?', :aggregate_failures do
 
   it 'still derives the name from the title' do
     role = described_class.new(app: app.name, title: 'My Role')
-    expect(role.tap(&:validate).name).to eq('my_role').or eq('my-role')
+    expect(role.tap(&:validate).name).to eq('my-role')
   end
+
+  # rubocop:disable RSpec/ExampleLength
+  it 'keeps a stored role with a blank title saveable when the title is untouched' do
+    role = described_class.new(app: app.name, title: 'Stored')
+    role.save!
+    role.set(title_translations: { 'en' => '' })
+    role = described_class.find(role.id)
+    role.description = 'changed'
+    expect(role).to be_valid
+    role.title = ''
+    expect(role).not_to be_valid
+  end
+  # rubocop:enable RSpec/ExampleLength
 end
