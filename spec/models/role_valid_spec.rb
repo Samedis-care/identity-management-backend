@@ -28,11 +28,11 @@ RSpec.describe Role, '#valid?', :aggregate_failures do
   it 'keeps a stored role with a blank title saveable when the title is untouched' do
     role = described_class.new(app: app.name, title: 'Stored')
     role.save!
-    role.set(title_translations: { 'en' => '' })
+    described_class.collection.update_one({ _id: role.id }, { '$set' => { 'title' => { 'en' => '' } } })
     role = described_class.find(role.id)
     role.description = 'changed'
     expect(role).to be_valid
-    role.title = ''
+    role.title = '  '
     expect(role).not_to be_valid
   end
   # rubocop:enable RSpec/ExampleLength
