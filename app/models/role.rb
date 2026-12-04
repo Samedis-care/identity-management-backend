@@ -31,6 +31,13 @@ class Role < ApplicationDocument
 
   before_validation :safe_name!
 
+  # The name is derived from the title, so a role without a title has no name
+  # either (and would collide on the unique name index).
+  # Only when the title is being written: roles stored with a blank title
+  # before this check must stay saveable (e.g. when a cando is added).
+  validate :title_present_in_any_language, if: :validate_title?
+  validates :name, presence: true
+
   before_validation do |record|
     self.actors_app ||= Actors::App.named(self.app).first
     self.title ||= self.name
@@ -180,10 +187,22 @@ class Role < ApplicationDocument
     User.where(:_id.in => _mappings.distinct(:user_id)).cache_expire!
   end
 
+  # Localized presence validation skips a title whose translations are all
+  # blank (`{ en: nil }`), so check explicitly: at least one language is needed.
+  def validate_title?
+    new_record? || title_changed?
+  end
+
+  def title_present_in_any_language
+    return if title_translations.values.any?(&:present?)
+
+    errors.add(:title, :blank)
+  end
+
   # ensure nice names
   def safe_name!
     self.name = self.title if self.name.blank?
-    self.name = self.name.to_slug
+    self.name = self.name.to_slug unless self.name.nil?
   end
 
 end
