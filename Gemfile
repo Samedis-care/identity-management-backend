@@ -113,6 +113,10 @@ group :development do
 end
 
 group :local_dev, :live, :dev do
-  gem 'rails_semantic_logger', require: false
+  # Held below 5.3: config/environments/local_dev.rb requires it late (after the engine's
+  # before_configuration hook), which crashes RAILS_ENV=local_dev on >= 5.3
+  # (NoMethodError record_call_sites_in_development). Tracked in
+  # Samedis-care/samedis-care-issues#3884; lift once the require moves into Bundler.require.
+  gem 'rails_semantic_logger', '< 5.3', require: false
 end
 
