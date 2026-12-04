@@ -41,7 +41,11 @@ module IdentityManagement
     # Only loads a smaller set of middleware suitable for API only apps.
     # Middleware like session, flash, cookies can be added back manually.
     config.middleware.insert_after Rack::Sendfile, ActionDispatch::Cookies
-    config.middleware.insert_after ActionDispatch::Cookies, ActionDispatch::Session::CookieStore
+    # The session only carries OAuth state (OmniAuth state and PKCE verifier, the custom
+    # providers' nonce). With secure: true Rack writes it only for requests it sees as HTTPS:
+    # behind a TLS-terminating proxy that needs X-Forwarded-Proto, or OAuth logins lose their state.
+    config.middleware.insert_after ActionDispatch::Cookies, ActionDispatch::Session::CookieStore,
+                                   secure: Rails.env.production?
 
     config.middleware.insert_before 0, Class.new {
       def initialize(app)
