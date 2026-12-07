@@ -35,7 +35,8 @@ module IdentityManagement
     config.i18n.available_locales = %i[en de fr ru nl]
     config.i18n.fallbacks = %i[en de fr ru nl]
 
-    # allows for defining `format` in locale yamls to get rid of attribute name in front
+    # allows for defining `format` per attribute to get rid of the attribute name in front
+    # of a full-sentence message, see config/locales/error_formats.rb
     config.active_model.i18n_customize_full_message = true
 
     # Only loads a smaller set of middleware suitable for API only apps.
