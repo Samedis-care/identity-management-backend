@@ -42,14 +42,7 @@ Actors::Mapping.cleanup_orphans!
 apps = {}
 Dir.glob('config/apps/*').collect { |d| File.basename(d) }.each do |app_name|
   puts "ensuring app: #{app_name} ..."
-  apps[app_name] = Actors::App.available.named(app_name).first_or_create(
-    system: true,
-    short_name: app_name,
-    parent: Actors::App.app_container,
-    config: {
-      locales: %w(de-DE en-US fr-FR nl-NL ru-KG)
-    }
-  )
+  apps[app_name] = Actors::App.seed_app!(app_name)
   puts "- ensuring defaults for: #{apps[app_name].name} ..."
   apps[app_name].save
 end

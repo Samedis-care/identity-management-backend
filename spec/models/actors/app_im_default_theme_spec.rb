@@ -1,8 +1,8 @@
 require 'rails_helper'
 
 # The identity-management app gets the light theme of the IM frontend
-# (src/theme.ts) as its login look when it is created (ensure_im_app!). Nothing is saved here: the test database already
-# holds the IM app, so creation itself cannot be exercised without deleting it.
+# (src/theme.ts) as its login look when it is created (seed_app! on db:seed, or ensure_im_app!). Nothing is saved
+# here; app_seed_app_spec.rb covers the creation on db:seed.
 RSpec.describe Actors::App do
   describe '.im_default_theme' do
     subject(:theme) { described_class.im_default_theme }
