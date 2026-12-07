@@ -668,9 +668,9 @@ module Actors
       available.each &:dump
     end
 
-    # login look of the identity-management app, set when the app is created:
-    # the light theme of the IM frontend (src/theme.ts, palette `light`), i.e.
-    # primary, secondary, background and the page gradient (brand.pageGradient).
+    # login look of the identity-management app, set when the app is created
+    # (by seed_app! on db:seed, or by ensure_im_app!): the light theme of the IM frontend
+    # (src/theme.ts, palette `light`), i.e. primary, secondary, background and the page gradient (brand.pageGradient).
     # Secondary must stay set, the login page cannot build a palette without it.
     # Admins can change it in the app settings later.
     IM_DEFAULT_THEME = {
@@ -686,6 +686,24 @@ module Actors
 
     def self.im_default_theme
       Config::Theme.new(IM_DEFAULT_THEME.deep_dup)
+    end
+
+    # locales an app starts with when db:seed creates it
+    SEED_LOCALES = %w(de-DE en-US fr-FR nl-NL ru-KG).freeze
+
+    # Creates the app of config/apps/<app_name> on the first db:seed and returns it; an existing app is
+    # returned as it is. config/apps/identity-management exists too, so the IM app is created here, before
+    # seed! runs ensure_im_app!, and has to get its login theme here: ensure_im_app! then finds the app
+    # and its create block never runs.
+    def self.seed_app!(app_name)
+      available.named(app_name).first_or_create(
+        system: true,
+        short_name: app_name,
+        parent: app_container,
+        config: { locales: SEED_LOCALES }
+      ) do |app|
+        app.config.theme = im_default_theme if app_name == 'identity-management'
+      end
     end
 
     def self.ensure_im_app!
