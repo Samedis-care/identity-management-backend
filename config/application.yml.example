@@ -16,6 +16,10 @@ development: &defaults
   AWS_S3_REGION: eu-central-1
   AWS_S3_ENDPOINT: #optional endpoint url
   AWS_S3_FORCE_PATH_STYLE: false # set to true for minio, false for aws
+  # 'true' lifts an SES bounce suppression (eu-west-1) for the invited address when an invite is
+  # created. Needs AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY with SES access; leave it off when
+  # those keys belong to another S3-compatible storage
+  SES_SUPPRESSION_RELEASE_ENABLED: 'false'
   # if set to azure
   AZURE_ACCOUNT_NAME: account_name
   AZURE_ACCESS_KEY: secret_access_key

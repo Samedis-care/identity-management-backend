@@ -89,11 +89,14 @@ class SuppressionList
     false
   end
 
-  # without SES credentials (on-prem, dev) there is nothing to release. Never in the test env:
-  # a developer's config/application.yml may hold real keys, and every Invite.create in the
-  # suite would then call the real SES account.
+  # Opt-in through SES_SUPPRESSION_RELEASE_ENABLED: 'true'. The AWS keys alone don't say that
+  # they belong to the SES account: installations with S3-compatible storage put that storage's
+  # keys into AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY (Shrine reads the same variables), and SES
+  # rejects them on every invite. Never in the test env: a developer's config/application.yml
+  # may hold real keys, and every Invite.create in the suite would then call the real SES account.
   def self.enabled?
     return false if Rails.env.test?
+    return false unless ENV['SES_SUPPRESSION_RELEASE_ENABLED'].to_s.strip.casecmp?('true')
 
     ENV['AWS_ACCESS_KEY_ID'].present? && ENV['AWS_SECRET_ACCESS_KEY'].present?
   end

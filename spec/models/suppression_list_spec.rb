@@ -104,11 +104,53 @@ RSpec.describe SuppressionList do
       expect(described_class.release_bounced('not an email')).to be(false)
     end
 
-    it 'does nothing without SES credentials' do
+    it 'does nothing when the release is not enabled' do
       allow(described_class).to receive(:enabled?).and_return(false)
       expect(ses).not_to receive(:get_suppressed_destination)
 
       expect(described_class.release_bounced(email)).to be(false)
+    end
+  end
+
+  # On-prem, the AWS keys hold the S3-compatible storage's credentials, which SES rejects, so
+  # the keys alone must not turn the release on.
+  describe '.enabled?' do
+    let(:aws_keys) { { 'AWS_ACCESS_KEY_ID' => 'key-id', 'AWS_SECRET_ACCESS_KEY' => 'secret' } }
+
+    def with_env(vars)
+      keys = %w[SES_SUPPRESSION_RELEASE_ENABLED AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY]
+      stub_const('ENV', ENV.to_h.except(*keys).merge(vars))
+    end
+
+    before do
+      allow(described_class).to receive(:enabled?).and_call_original
+      allow(Rails.env).to receive(:test?).and_return(false)
+    end
+
+    it 'is off with AWS keys but without the flag' do
+      with_env(aws_keys)
+      expect(described_class.enabled?).to be(false)
+    end
+
+    it 'is off when the flag is not true' do
+      with_env(aws_keys.merge('SES_SUPPRESSION_RELEASE_ENABLED' => 'false'))
+      expect(described_class.enabled?).to be(false)
+    end
+
+    it 'is on with the flag and AWS keys' do
+      with_env(aws_keys.merge('SES_SUPPRESSION_RELEASE_ENABLED' => 'true'))
+      expect(described_class.enabled?).to be(true)
+    end
+
+    it 'is off with the flag but without AWS keys' do
+      with_env('SES_SUPPRESSION_RELEASE_ENABLED' => 'true', 'AWS_ACCESS_KEY_ID' => '')
+      expect(described_class.enabled?).to be(false)
+    end
+
+    it 'stays off in the test env even with the flag and AWS keys' do
+      allow(Rails.env).to receive(:test?).and_call_original
+      with_env(aws_keys.merge('SES_SUPPRESSION_RELEASE_ENABLED' => 'true'))
+      expect(described_class.enabled?).to be(false)
     end
   end
 
