@@ -9,10 +9,15 @@
 #
 # Rails looks the format up per attribute, not per error. So list an attribute only if every error
 # that can be added to it is a full sentence in every locale. A fragment such as "darf nicht leer
-# sein." would otherwise lose its subject. The messages themselves are translated in the
-# <locale>.yml files, under mongoid.errors.models.<model>.attributes and errors.attributes.
+# sein." would otherwise lose its subject. If an attribute gets both, add its full-sentence errors
+# with `full_sentence: true` instead, or list them in the model's FULL_SENTENCE_ERRORS if a gem adds
+# them (e.g. User#email, see config/initializers/active_model_error_format.rb). The messages
+# themselves are translated in the <locale>.yml files, under mongoid.errors.models.<model>.attributes
+# and errors.attributes.
 full_sentence_attributes = {
-  actor: %i[system write_protected],
+  # parent_id only gets "Invalid parent node.", from Actor's before_save and from
+  # mongoid-tree's position_in_tree (a node moved below itself)
+  actor: %i[parent_id system write_protected],
   role: %i[title description system write_protected],
   user: %i[system write_protected]
 }

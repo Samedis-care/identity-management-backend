@@ -3,6 +3,21 @@ module ActiveModel
   #
   # Represents one single error
   class Error
+    # MOD: an error added with `full_sentence: true` renders as its message alone. Use it for a
+    # message that is a full sentence when its attribute also gets fragments such as "can't be
+    # blank": a format '%{message}' in config/locales/error_formats.rb applies to every error of
+    # the attribute and would strip the subject from those. Validators pass their options on to
+    # errors.add, so it also works as `validates :name, uniqueness: { full_sentence: true }`.
+    #
+    # A message option, like :message: it stays out of #details and out of the options that
+    # errors.added? compares.
+    MESSAGE_OPTIONS << :full_sentence unless MESSAGE_OPTIONS.include?(:full_sentence)
+
+    def full_message
+      return message if full_sentence?
+
+      self.class.full_message(attribute, message, @base)
+    end
 
     def self.full_message(attribute, message, base) # :nodoc:
       return message if attribute == :base
@@ -58,6 +73,17 @@ module ActiveModel
         default:  defaults,
         attribute: attr_name,
         message:   message)
+    end
+
+    private
+
+    # An error that a gem adds can't get the option. A model lists those in FULL_SENTENCE_ERRORS
+    # instead, by attribute and type (e.g. User's errors from Devise).
+    def full_sentence?
+      return true if options[:full_sentence]
+
+      model = @base.class
+      model.const_defined?(:FULL_SENTENCE_ERRORS) && model::FULL_SENTENCE_ERRORS.fetch(attribute, []).include?(type)
     end
   end
 

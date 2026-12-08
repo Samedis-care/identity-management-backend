@@ -82,6 +82,7 @@ class Actor < ApplicationDocument
     scope: :parent_id,
     conditions: -> { all.available },
     message: Proc.new { I18n.t('mongoid.errors.models.actor.attributes.name.uniqueness') },
+    full_sentence: true,
     unless: Proc.new {|a| a.deleted? || a.is_mapping? || a.is_user? }
   }
 
@@ -214,7 +215,7 @@ class Actor < ApplicationDocument
 
   def proper_name
     unless get_name.to_s.to_slug.length >= 1
-      errors.add(:name, I18n.t('errors.actor.name_is_invalid'))
+      errors.add(:name, I18n.t('errors.actor.name_is_invalid'), full_sentence: true)
     end
   end
 

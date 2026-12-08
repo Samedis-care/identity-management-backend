@@ -34,7 +34,8 @@ class Content < ApplicationDocument
 
   validates :name, uniqueness: {
     scope: [:app, :version],
-    message: Proc.new { I18n.t('mongoid.errors.models.content.attributes.name.uniqueness') }
+    message: Proc.new { I18n.t('mongoid.errors.models.content.attributes.name.uniqueness') },
+    full_sentence: true
   }
 
   validates_presence_of :app, :name, :content, :version #:content_de, :content_en,

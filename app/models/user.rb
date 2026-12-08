@@ -168,6 +168,12 @@ class User < ApplicationDocument
   devise :database_authenticatable, :registerable, :confirmable,
          :recoverable, :rememberable, :trackable, :validatable, :lockable
 
+  # Errors that Devise adds itself, so they can't get full_sentence: true, but whose messages are
+  # full sentences: validatable's email :blank and :taken (our own presence and uniqueness
+  # validations add the same) and confirmable's :already_confirmed. Not :invalid: Devise's format
+  # validation answers "is invalid". See config/initializers/active_model_error_format.rb.
+  FULL_SENTENCE_ERRORS = { email: %i[blank taken already_confirmed] }.freeze
+
   devise :omniauthable, :omniauth_providers => [:google_oauth2, :microsoft_graph, :apple]
 
   # Set DoorKeeper for Devise
@@ -180,7 +186,8 @@ class User < ApplicationDocument
 
   validates :email, format: {
     with: URI::MailTo::EMAIL_REGEXP,
-    message: Proc.new { I18n.t('mongoid.errors.models.user.attributes.email.syntax') }
+    message: Proc.new { I18n.t('mongoid.errors.models.user.attributes.email.syntax') },
+    full_sentence: true
   }, unless: :deleted?
 
   validates :email, uniqueness: {
@@ -203,7 +210,8 @@ class User < ApplicationDocument
               message: -> { I18n.t('mongoid.errors.models.user.attributes.password.too_short') }
             },
             confirmation: { case_sensitive: true }, on: :create, unless: :set_password
-  validates :password_confirmation, presence: true, if: -> { password.present? }, unless: :set_password
+  validates :password_confirmation, presence: { full_sentence: true },
+                                    if: -> { password.present? }, unless: :set_password
 
   # Server-side password strength check — see issue #2425 (Samedis-care/samedis-care-issues):
   # the frontend's CreateAccount.tsx rejects weak passwords via zxcvbn (score >= 2 on a 0-4
@@ -1148,7 +1156,7 @@ class User < ApplicationDocument
     return if email.blank?
 
     unless EmailBlacklist.validate(self.email)
-      errors.add(:email, I18n.t('errors.email.blacklisted'))
+      errors.add(:email, I18n.t('errors.email.blacklisted'), full_sentence: true)
     end
   end
 

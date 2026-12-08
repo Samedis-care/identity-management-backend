@@ -35,7 +35,8 @@ class Functionality < ApplicationDocument
   validates_presence_of :actors_app
   validates :ident, uniqueness: {
     scope: [:app, :module],
-    message: Proc.new { I18n.t('mongoid.errors.models.functionality.attributes.ident.uniqueness') }
+    message: Proc.new { I18n.t('mongoid.errors.models.functionality.attributes.ident.uniqueness') },
+    full_sentence: true
   }
 
   before_validation do |record|
