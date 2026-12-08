@@ -31,6 +31,7 @@ RSpec.describe 'full-sentence error messages' do # rubocop:disable RSpec/Describ
     after do
       Functionality.where(app: app.name).delete_all
       Content.where(app: app.name).delete_all
+      app.delete
     end
 
     context 'when a functionality with the module and identifier exists' do
