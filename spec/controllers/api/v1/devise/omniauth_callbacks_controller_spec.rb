@@ -72,6 +72,45 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
       do_request
       expect(cookies[:code_verifier]).to eq('test-verifier-abc')
     end
+
+    # a bare link, e.g. fetched by the link preview of a chat or mail client
+    context 'without state and app' do
+      def do_request(params = {})
+        get :dynamic_provider_authorize, params: { provider: provider_domain }.merge(params)
+      end
+
+      it 'redirects to the login page instead of the provider' do
+        do_request
+        expect(response).to redirect_to('https://app.example.com/login')
+      end
+
+      it 'uses the identity-management login page' do
+        do_request
+        expect(User).to have_received(:redirect_url_login).with('identity-management')
+      end
+
+      it 'creates no code verifier' do
+        do_request
+        expect(provider).not_to have_received(:create_code_verifier!)
+      end
+
+      it 'stores no nonce in the session' do
+        do_request
+        expect(session[:oauth_state_nonce]).to be_nil
+      end
+
+      it 'sets no code_verifier cookie' do
+        do_request
+        expect(cookies[:code_verifier]).to be_nil
+      end
+
+      ['not json', '"a string"', '[1, 2]', 'null'].each do |bad_state|
+        it "treats the state #{bad_state.inspect} as missing" do
+          do_request(state: bad_state)
+          expect(response).to redirect_to('https://app.example.com/login')
+        end
+      end
+    end
   end
 
   # ──────────────────────────────────────────────

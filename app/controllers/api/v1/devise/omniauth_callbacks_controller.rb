@@ -77,10 +77,18 @@ class Api::V1::Devise::OmniauthCallbacksController < ::Devise::OmniauthCallbacks
     if !state && params[:app]
       state = { app: current_app_actor.name, redirect_host: current_app_actor.config.url }.to_json
     end
+    state = authorize_state_hash(state)
+    # A bare link without state or app cannot start a login: it names no app to return to.
+    # Link previews of chat and mail clients fetch such links; send them to the login page.
+    unless state
+      Rails.logger.info("SSO authorize for #{_domain} without a usable state or app, redirecting to login")
+      redirect_to User.redirect_url_login('identity-management'), allow_other_host: true and return
+    end
+
     # Embed a random nonce in the state for CSRF protection — verified in the callback.
     nonce = SecureRandom.hex(16)
     session[:oauth_state_nonce] = nonce
-    state = JSON.parse(state).merge(locale: I18n.locale, nonce:).to_json
+    state = state.merge(locale: I18n.locale, nonce:).to_json
 
     code_verifier = provider.create_code_verifier!
     cookies[:code_verifier] = {
@@ -144,7 +152,7 @@ class Api::V1::Devise::OmniauthCallbacksController < ::Devise::OmniauthCallbacks
   end
 
   def state
-    @state ||= (JSON.parse(params[:state]) rescue {}).with_indifferent_access
+    @state ||= (authorize_state_hash(params[:state]) || {}).with_indifferent_access
   end
 
   def invite_token
@@ -165,6 +173,16 @@ class Api::V1::Devise::OmniauthCallbacksController < ::Devise::OmniauthCallbacks
     _uri = URI.parse(User.redirect_url_login(current_app, invite_token: invite_token || ''))
     _uri.query = { failure_message:, redirect_host: state[:redirect_host] }.to_query
     _uri.to_s
+  end
+
+  private
+
+  # the state JSON object, or nil if it is missing, no valid JSON or not an object
+  def authorize_state_hash(json)
+    parsed = JSON.parse(json) if json
+    parsed if parsed.is_a?(Hash)
+  rescue JSON::ParserError
+    nil
   end
 
 end
