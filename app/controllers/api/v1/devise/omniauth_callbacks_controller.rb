@@ -177,9 +177,10 @@ class Api::V1::Devise::OmniauthCallbacksController < ::Devise::OmniauthCallbacks
 
   private
 
-  # the state JSON object, or nil if it is missing, no valid JSON or not an object
+  # the state JSON object, or nil if it is missing, no valid JSON or not an object;
+  # a nested query parameter (state[x]=1) arrives as a hash, not a string
   def authorize_state_hash(json)
-    parsed = JSON.parse(json) if json
+    parsed = JSON.parse(json) if json.is_a?(String)
     parsed if parsed.is_a?(Hash)
   rescue JSON::ParserError
     nil

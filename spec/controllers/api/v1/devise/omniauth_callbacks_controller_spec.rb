@@ -104,7 +104,7 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
         expect(cookies[:code_verifier]).to be_nil
       end
 
-      ['not json', '"a string"', '[1, 2]', 'null'].each do |bad_state|
+      ['not json', '"a string"', '[1, 2]', 'null', { 'app' => 'test-app' }].each do |bad_state|
         it "treats the state #{bad_state.inspect} as missing" do
           do_request(state: bad_state)
           expect(response).to redirect_to('https://app.example.com/login')
@@ -234,6 +234,16 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
         session[:oauth_state_nonce] = nonce
         get :dynamic_provider_callback,
             params: { provider: provider_domain, code: 'auth-code-xyz' }
+        expect(response).to be_redirect
+      end
+    end
+
+    # state[nonce]=... arrives as a hash, not a JSON string
+    context 'when the state param is a nested query parameter' do
+      it 'redirects to the failure URL (oauth_error handler)' do
+        session[:oauth_state_nonce] = nonce
+        get :dynamic_provider_callback,
+            params: { provider: provider_domain, code: 'auth-code-xyz', state: { nonce: } }
         expect(response).to be_redirect
       end
     end
