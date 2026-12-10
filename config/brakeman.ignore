@@ -26,20 +26,43 @@
     {
       "warning_type": "Redirect",
       "warning_code": 18,
-      "fingerprint": "f8d56b8b7c06efd13ed92dda5b83b462e8db993671d514c3a592af2439b3c2e7",
+      "fingerprint": "978702f360ac9c3fd779cf86f9d30778958a66bf0b9ac1f66f44bf94ff28766d",
       "check_name": "Redirect",
       "message": "Possible unprotected redirect",
       "file": "app/controllers/api/v1/devise/omniauth_callbacks_controller.rb",
-      "line": 94,
+      "line": 85,
       "link": "https://brakemanscanner.org/docs/warning_types/redirect/",
-      "code": "redirect_to(CustomAuthProvider.for_domain(params[:provider]).passthru_uri(:code_verifier => CustomAuthProvider.for_domain(params[:provider]).create_code_verifier!, :state => JSON.parse((params[:state] or { :app => current_app_actor.name, :redirect_host => current_app_actor.config.url }.to_json)).merge(:locale => I18n.locale, :nonce => SecureRandom.hex(16)).to_json, :login_hint => params[:login_hint]), :allow_other_host => true)",
+      "code": "redirect_to(User.redirect_url_login(\"identity-management\"), :allow_other_host => true)",
       "render_path": null,
       "location": {
         "type": "method",
         "class": "Api::V1::Devise::OmniauthCallbacksController",
         "method": "dynamic_provider_authorize"
       },
-      "user_input": "CustomAuthProvider.for_domain(params[:provider]).passthru_uri(:code_verifier => CustomAuthProvider.for_domain(params[:provider]).create_code_verifier!, :state => JSON.parse((params[:state] or { :app => current_app_actor.name, :redirect_host => current_app_actor.config.url }.to_json)).merge(:locale => I18n.locale, :nonce => SecureRandom.hex(16)).to_json, :login_hint => params[:login_hint])",
+      "user_input": "User.redirect_url_login(\"identity-management\")",
+      "confidence": "Weak",
+      "cwe_id": [
+        601
+      ],
+      "note": "authorize request without usable state or app: redirect to the identity-management login page from app config, no user input"
+    },
+    {
+      "warning_type": "Redirect",
+      "warning_code": 18,
+      "fingerprint": "f6033a71a9b4ebe30802211d0e499fa0bcf62df53839094b986b0de77ce72fea",
+      "check_name": "Redirect",
+      "message": "Possible unprotected redirect",
+      "file": "app/controllers/api/v1/devise/omniauth_callbacks_controller.rb",
+      "line": 102,
+      "link": "https://brakemanscanner.org/docs/warning_types/redirect/",
+      "code": "redirect_to(CustomAuthProvider.for_domain(params[:provider]).passthru_uri(:code_verifier => CustomAuthProvider.for_domain(params[:provider]).create_code_verifier!, :state => authorize_state_hash((params[:state] or { :app => current_app_actor.name, :redirect_host => current_app_actor.config.url }.to_json)).merge(:locale => I18n.locale, :nonce => SecureRandom.hex(16)).to_json, :login_hint => params[:login_hint]), :allow_other_host => true)",
+      "render_path": null,
+      "location": {
+        "type": "method",
+        "class": "Api::V1::Devise::OmniauthCallbacksController",
+        "method": "dynamic_provider_authorize"
+      },
+      "user_input": "CustomAuthProvider.for_domain(params[:provider]).passthru_uri(:code_verifier => CustomAuthProvider.for_domain(params[:provider]).create_code_verifier!, :state => authorize_state_hash((params[:state] or { :app => current_app_actor.name, :redirect_host => current_app_actor.config.url }.to_json)).merge(:locale => I18n.locale, :nonce => SecureRandom.hex(16)).to_json, :login_hint => params[:login_hint])",
       "confidence": "Weak",
       "cwe_id": [
         601
