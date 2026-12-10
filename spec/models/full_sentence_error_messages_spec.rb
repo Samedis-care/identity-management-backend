@@ -56,10 +56,20 @@ RSpec.describe 'full-sentence error messages' do # rubocop:disable RSpec/Describ
       it_behaves_like 'a full sentence', :name, 'mongoid.errors.models.content.attributes.name.uniqueness'
     end
 
-    it 'keeps the attribute name in front of a fragment on the same attribute' do
-      functionality = Functionality.new(app: app.name, module: 'mod', ident: '').tap(&:validate)
+    def blank_ident_messages
+      I18n.available_locales.index_with do |locale|
+        I18n.with_locale(locale) do
+          Functionality.new(app: app.name, module: 'mod', ident: '').tap(&:validate).errors.full_messages_for(:ident)
+        end
+      end
+    end
 
-      expect(functionality.errors.full_messages_for(:ident)).to eq(["Ident can't be blank"])
+    it 'keeps the attribute name in front of a fragment on the same attribute' do
+      expect(blank_ident_messages).to eq(
+        en: ['Identifier must not be empty.'], de: ['Identifikator darf nicht leer sein.'],
+        fr: ['Identifiant ne doit pas être vide.'], nl: ['Identifier mag niet leeg zijn.'],
+        ru: ['Идентификатор не должен быть пустым.']
+      )
     end
   end
 

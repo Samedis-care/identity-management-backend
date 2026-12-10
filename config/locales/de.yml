@@ -201,6 +201,9 @@ de:
     attributes:
       actor:
         short_name: Kurzname
+      functionality:
+        ident: Identifikator
+        module: Modul
       user:
         active: aktiv
         confirmed_at: Verifiziert am
@@ -247,9 +250,12 @@ de:
         functionality:
           attributes:
             ident:
+              blank: darf nicht leer sein.
               taken: >-
                 Es gibt in der Anwendung bereits eine Funktionalität zum gewählten
                 Modul mit diesem Identifikator.
+            module:
+              blank: darf nicht leer sein.
         role:
           attributes:
             description:

@@ -186,6 +186,9 @@ en:
     attributes:
       actor:
         short_name: Short name
+      functionality:
+        ident: Identifier
+        module: Module
       user:
         active: active
         confirmed_at: Verified on
@@ -230,9 +233,12 @@ en:
         functionality:
           attributes:
             ident:
+              blank: must not be empty.
               taken: >-
                 The application already has a functionality for the selected module
                 with this identifier.
+            module:
+              blank: must not be empty.
         role:
           attributes:
             description:

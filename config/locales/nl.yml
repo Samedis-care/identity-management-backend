@@ -189,6 +189,9 @@ nl:
     attributes:
       actor:
         short_name: Korte naam
+      functionality:
+        ident: Identifier
+        module: Module
       user:
         active: actief
         confirmed_at: Geverifieerd op
@@ -233,9 +236,12 @@ nl:
         functionality:
           attributes:
             ident:
+              blank: mag niet leeg zijn.
               taken: >-
                 De applicatie heeft al een functionaliteit voor de geselecteerde module
                 met deze identifier.
+            module:
+              blank: mag niet leeg zijn.
         role:
           attributes:
             description:
