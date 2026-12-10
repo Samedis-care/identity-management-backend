@@ -39,17 +39,21 @@ class Functionality < ApplicationDocument
     full_sentence: true
   }
 
-  before_validation do |record|
-    self.actors_app ||= Actors::App.named(self.app).first || Actors::App.im
-    self.title ||= self.cando
-    self.description ||= self.title
+  # app, module and ident are the uniqueness scope and the unique index, so they get their saved
+  # form before validation. Set only in before_save, a functionality created through the API (which
+  # sets only actors_app) was checked against app nil, and "Read" against an existing "read": the
+  # check passed and the unique index refused the insert (Samedis-care/samedis-care-issues#4063).
+  before_validation do
+    self.actors_app ||= Actors::App.named(app).first || Actors::App.im
+    self.app ||= actors_app&.name
+    self.app = app.to_slug if app.present?
+    self.module = self.module.to_slug if self.module.present? # module is a keyword, so self is needed
+    self.ident = ident.to_slug if ident.present?
+    self.title ||= cando
+    self.description ||= title
   end
 
   before_save do |record|
-    self.app ||= self.actors_app&.name
-    self.app = self.app.to_slug if self.app.present?
-    self.module = self.module.to_slug
-    self.ident = self.ident.to_slug
     self.quickfilter = record.attributes.collect{|a,v| Functionality::QUICKFILTER_COLUMNS.include?(a.to_sym) ? v : nil }.compact.uniq
   end
 
