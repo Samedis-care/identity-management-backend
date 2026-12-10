@@ -192,6 +192,9 @@ ru:
     attributes:
       actor:
         short_name: Короткое имя
+      functionality:
+        ident: Идентификатор
+        module: Модуль
       user:
         active: активный
         confirmed_at: Проверено на
@@ -236,8 +239,11 @@ ru:
         functionality:
           attributes:
             ident:
+              blank: не должен быть пустым.
               taken: >-
                 В приложении уже есть функционал для выбранного модуля с этим идентификатором.
+            module:
+              blank: не должен быть пустым.
         role:
           attributes:
             description:

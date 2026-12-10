@@ -201,6 +201,9 @@ fr:
     attributes:
       actor:
         short_name: Nom court
+      functionality:
+        ident: Identifiant
+        module: Module
       user:
         active: actif
         confirmed_at: Vérifié le
@@ -246,9 +249,12 @@ fr:
         functionality:
           attributes:
             ident:
+              blank: ne doit pas être vide.
               taken: >-
                 L'application dispose déjà d'une fonctionnalité pour le module sélectionné
                 avec cet identifiant.
+            module:
+              blank: ne doit pas être vide.
         role:
           attributes:
             description:
