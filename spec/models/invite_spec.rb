@@ -4,17 +4,10 @@ require 'rails_helper'
 # the Samedis.care "auto join facility" feature (Staff#login_allowed) a silent no-op.
 # See Samedis-care/samedis-care-issues#2403
 RSpec.describe Invite, type: :model do
-  let(:sfx) { SecureRandom.hex(4) }
-  let(:email) { "invite-#{sfx}@invite-spec.test" }
-
-  let!(:tenant) { Actors::Tenant.create!(name: "t#{sfx}") }
-  let!(:organization) { Actors::Organization.create!(name: "org#{sfx}", parent: tenant) }
-  let!(:tenant_profiles) { Actors::Ou.create!(name: 'tenant_profiles', parent: organization) }
-
-  let!(:user) do
+  def build_user(address)
     User.new(
-      email: email,
-      email_confirmation: email,
+      email: address,
+      email_confirmation: address,
       first_name: 'Invite',
       last_name: 'Spec',
       password: 'Sup3rSecret!123',
@@ -25,6 +18,14 @@ RSpec.describe Invite, type: :model do
       u.save!
     end
   end
+
+  let(:sfx) { SecureRandom.hex(4) }
+  let(:email) { "invite-#{sfx}@invite-spec.test" }
+
+  let!(:tenant) { Actors::Tenant.create!(name: "t#{sfx}") }
+  let!(:organization) { Actors::Organization.create!(name: "org#{sfx}", parent: tenant) }
+  let!(:tenant_profiles) { Actors::Ou.create!(name: 'tenant_profiles', parent: organization) }
+  let!(:user) { build_user(email) }
 
   # held separately so cleanup still works in examples that detach the actor
   let!(:user_actor) { user.actor }
@@ -85,6 +86,60 @@ RSpec.describe Invite, type: :model do
         expect { invite.accept! }.not_to raise_error
         expect(invite.reload.done).to be(false)
         expect(Sentry).to have_received(:capture_exception)
+      end
+
+      # A person deleted the account and registered again with the same address. The
+      # invites claimed by the old account still carry its user_id, and Invite.for_user
+      # finds them for the new account by email.
+      context 'when the invite is claimed by a soft-deleted earlier account' do
+        let!(:old_user) { build_user("old-#{email}") }
+
+        before do
+          old_user.actor.delete
+          old_user.set(deleted: true, email: "old@#{old_user.id}.local")
+          invite.set(user_id: old_user.id)
+        end
+
+        after { old_user.delete }
+
+        it 'maps the live account into standard_user on login' do
+          expect { user.auto_accept_invites! }
+            .to change { mappings_into(standard_group).count }.from(0).to(1)
+          expect(invite.reload.done).to be(true)
+        end
+
+        it 'claims the invite for the live account, so recent_invites hands it on' do
+          invite.accept!(current_user: user)
+
+          expect(invite.reload.user).to eq(user)
+          expect(user.recent_invites.pluck(:id)).to include(invite.id)
+        end
+
+        it 'reports nothing' do
+          allow(Sentry).to receive(:capture_exception)
+          invite.accept!(current_user: user)
+
+          expect(Sentry).not_to have_received(:capture_exception)
+        end
+      end
+
+      context 'when the invite is claimed by another live account' do
+        let!(:other_user) { build_user("other-#{email}") }
+
+        before { invite.set(user_id: other_user.id) }
+
+        after do
+          Actor.where(_id: other_user.actor_id).delete_all
+          other_user.delete
+        end
+
+        it 'still processes it for that account, not by email' do
+          invite.accept!
+
+          expect(Actors::Mapping.where(parent: standard_group, map_actor: other_user.actor).count).to eq(1)
+          expect(mappings_into(standard_group).count).to eq(0)
+          expect(invite.reload.user).to eq(other_user)
+        end
       end
     end
 
