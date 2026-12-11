@@ -162,12 +162,25 @@ class Invite < ApplicationDocument
     # it stays retryable on the next login instead of being accepted for nothing
     return false unless self.send(action, *args)
 
+    # #get_user may have passed over a soft-deleted claimant to the live account with the
+    # invite's email: claim the invite for that account, so User#recent_invites (which
+    # filters on user_id) still hands its token to the consuming app
+    accepted_by = get_user
+    self.user = accepted_by if accepted_by.is_a?(User) && accepted_by.id != user&.id
+
     self.update_attributes(accepted_at: Time.now, done: true)
   end
 
+  # A soft-deleted claimant is skipped. Deleting a user rewrites its email
+  # (User#email_uniquely_disabled!) and its actor may be hard-deleted later, but its open
+  # invites keep their user_id. A person who deleted the account and registered again with
+  # the same address therefore matched those invites by email (Invite.for_user) and had them
+  # processed for the dead account, which has no actor to map. Falling back to the email
+  # lookup treats such an invite like an unclaimed one.
   def get_user
-    return self.user if self.user.is_a?(User)
-    User.where(email: self.email.to_s.downcase).first rescue nil
+    return user if user.is_a?(User) && !user.deleted?
+
+    User.available.where(email: self.email.to_s.downcase).first rescue nil
   end
 
   # processes this invite if invitable_type is 'tenant'
