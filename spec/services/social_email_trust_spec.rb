@@ -150,12 +150,102 @@ RSpec.describe SocialEmailTrust do
       end
 
       it 'does not trust an unreadable id_token' do
+        allow(described_class).to receive(:tenant_organization).and_return({ domains: [] })
         a = auth('microsoft_graph', info: { email: },
                                     extra: { raw_info: { userPrincipalName: 'x@attacker.test' },
                                              params: { 'id_token' => 'garbage' } })
 
         expect(described_class.omniauth?(a)).to be(false)
       end
+    end
+  end
+
+  # many customer tenants sign in with a UPN on another domain than their mail
+  describe '.omniauth? with a Microsoft UPN on another domain than the email' do
+    let(:email) { 'someone@customer.test' }
+    let(:a) do
+      OmniAuth::AuthHash.new(provider: 'microsoft_graph', uid: 'x', info: { email: },
+                             credentials: { token: 'graph-token' },
+                             extra: { raw_info: { userPrincipalName: 'someone@customer-group.test' } })
+    end
+
+    def organization(*domains)
+      allow(described_class).to receive(:tenant_organization).with('graph-token')
+                                                             .and_return({ tid: 'tttt', domains: })
+    end
+
+    it "trusts an email on a verified domain of the user's own tenant" do
+      organization('customer-group.test', 'Customer.TEST')
+
+      expect(described_class.omniauth?(a)).to be(true)
+    end
+
+    it "does not trust an email on a domain the user's tenant has not verified (the nOAuth case)" do
+      organization('attacker.onmicrosoft.com')
+
+      expect(described_class.omniauth?(a)).to be(false)
+    end
+
+    it 'logs which rule decided, with domains but not the address' do
+      organization('customer-group.test', 'customer.test')
+      allow(Rails.logger).to receive(:info)
+
+      described_class.omniauth?(a)
+
+      expect(Rails.logger).to have_received(:info).with(
+        '[SocialEmailTrust] microsoft browser: trusted=true rule=verified_domains email_domain=customer.test ' \
+        'upn_domain=customer-group.test tid=tttt verified_domains=customer-group.test,customer.test'
+      )
+      expect(Rails.logger).not_to have_received(:info).with(/someone@/)
+    end
+
+    it 'does not ask Graph when the UPN domain already matches' do
+      allow(described_class).to receive(:tenant_organization)
+      a.extra.raw_info.userPrincipalName = 'someone@customer.test'
+
+      expect(described_class.omniauth?(a)).to be(true)
+      expect(described_class).not_to have_received(:tenant_organization)
+    end
+  end
+
+  describe '.tenant_organization' do
+    def graph_response(klass, body)
+      response = klass.new('1.1', klass == Net::HTTPOK ? '200' : '401', '')
+      allow(response).to receive(:body).and_return(body)
+      http = instance_double(Net::HTTP)
+      allow(http).to receive(:request) do |req|
+        @sent = req
+        response
+      end
+      allow(Net::HTTP).to receive(:start).with('graph.microsoft.com', 443, hash_including(use_ssl: true))
+                                         .and_yield(http)
+    end
+
+    it 'reads the tenant id and verified domain names with the access token' do
+      org = { id: 'tttt', verifiedDomains: [{ name: 'a.test' }, { name: 'b.test' }] }
+      graph_response(Net::HTTPOK, { value: [org] }.to_json)
+
+      expect(described_class.tenant_organization('graph-token')).to eq({ tid: 'tttt', domains: %w[a.test b.test] })
+      expect(@sent['Authorization']).to eq('Bearer graph-token')
+    end
+
+    it 'returns no domains when Graph refuses the token' do
+      graph_response(Net::HTTPUnauthorized, '{}')
+
+      expect(described_class.tenant_organization('graph-token')).to eq({ domains: [] })
+    end
+
+    it 'returns no domains when Graph cannot be reached' do
+      allow(Net::HTTP).to receive(:start).and_raise(Net::OpenTimeout)
+
+      expect(described_class.tenant_organization('graph-token')).to eq({ domains: [] })
+    end
+
+    it 'does not call Graph without a token' do
+      allow(Net::HTTP).to receive(:start)
+
+      expect(described_class.tenant_organization(nil)).to eq({ domains: [] })
+      expect(Net::HTTP).not_to have_received(:start)
     end
   end
 end

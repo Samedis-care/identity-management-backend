@@ -256,6 +256,7 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
     let(:sfx) { SecureRandom.hex(4) }
     let(:email) { "victim-#{sfx}@customer-#{sfx}.test" }
     let(:oid) { SecureRandom.uuid }
+    let(:tenant_domains) { ["attacker-#{sfx}.onmicrosoft.com"] }
     let!(:victim) do
       User.create!(email:, first_name: 'Vic', last_name: 'Tim', password: 'TestPassword123!',
                    password_confirmation: 'TestPassword123!', confirmed_at: Time.current)
@@ -266,6 +267,11 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
                              info: { email:, first_name: 'Mal', last_name: 'Lory' },
                              credentials: { token: 't', expires: false },
                              extra: { raw_info: { userPrincipalName: upn } })
+    end
+
+    before do
+      allow(SocialEmailTrust).to receive(:tenant_organization).with('t')
+                                                              .and_return({ tid: 'tttt', domains: tenant_domains })
     end
 
     after { victim.destroy }
@@ -292,6 +298,20 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
 
       expect(response).to redirect_to('https://app.example.com/?t')
       expect(victim.reload.uid).to eq(oid)
+    end
+
+    context "when the email is on a verified domain of the user's tenant but not on the UPN's" do
+      let(:tenant_domains) { ["group-#{sfx}.test", "customer-#{sfx}.test"] }
+
+      it 'links the account' do
+        @request.env['omniauth.auth'] = ms_auth("someone@group-#{sfx}.test")
+        allow_any_instance_of(User).to receive(:redirect_url_authenticated).and_return('https://app.example.com/?t')
+
+        get :microsoft_graph, params: { app: 'identity-management' }
+
+        expect(response).to redirect_to('https://app.example.com/?t')
+        expect(victim.reload.uid).to eq(oid)
+      end
     end
   end
 end
