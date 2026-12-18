@@ -50,14 +50,18 @@ module SocialEmailTrust
   end
 
   # Microsoft writes idp only when another identity provider authenticated the user: the guest's
-  # home tenant (in the v1 form https://sts.windows.net/{tid}/) or e.g. one-time passcodes. An idp
-  # naming the token's own tenant is no guest, whatever form it takes.
+  # home tenant (in the v1 form https://sts.windows.net/{tid}/), one-time passcodes, or a
+  # federated SAML/WS-Fed IdP, whose issuer URI the signing tenant's admin chooses. So only the
+  # exact issuer forms of the token's own tenant mark a member, never a URI that merely contains
+  # its tid.
   def guest?(claims)
-    idp = claims['idp'].to_s
-    return false if idp.blank? || idp == claims['iss']
+    idp = claims['idp'].to_s.downcase
+    return false if idp.blank? || idp == claims['iss'].to_s.downcase
 
-    tid = claims['tid'].to_s
-    tid.blank? || !idp.include?(tid)
+    tid = claims['tid'].to_s.downcase
+    return true if tid.blank?
+
+    !["https://sts.windows.net/#{tid}/", "https://login.microsoftonline.com/#{tid}/v2.0"].include?(idp)
   end
 
   def verified?(value)

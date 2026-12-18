@@ -47,6 +47,13 @@ RSpec.describe SocialEmailTrust do
         expect(described_class.id_token?('microsoft', guest)).to be(false)
       end
 
+      # the issuer URI of a federated SAML IdP is the signing tenant admin's choice
+      it 'does not trust a guest whose idp merely contains the tenant id' do
+        federated = claims.merge(tenant, 'idp' => 'https://idp.evil.example/aaaa')
+
+        expect(described_class.id_token?('microsoft', federated)).to be(false)
+      end
+
       it 'does not trust a guest signed in by one-time passcode' do
         expect(described_class.id_token?('microsoft', claims.merge(tenant, 'idp' => 'mail'))).to be(false)
       end
