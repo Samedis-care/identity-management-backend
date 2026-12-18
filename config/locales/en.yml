@@ -166,6 +166,7 @@ en:
     email:
       blacklisted: 'Unfortunately, the address is not valid'
       confirmation: Repetition is incorrect
+      social_unverified: 'Your sign-in provider does not confirm that this email address belongs to you, so it cannot be used to sign in. Sign in or register with your email address and a password instead.'
     missing_app: No app was defined to perform this action
     user:
       recovery_token:

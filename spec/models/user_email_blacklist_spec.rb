@@ -119,7 +119,7 @@ RSpec.describe User, 'email blacklist' do
     it 'returns an unsaved user carrying the error instead of raising' do
       user = nil
 
-      expect { user = described_class.from_omniauth(auth) }.not_to raise_error
+      expect { user = described_class.from_omniauth(auth, email_trusted: true) }.not_to raise_error
       expect(user).not_to be_persisted
       expect(user.errors[:email]).to include(blocked_message)
     end

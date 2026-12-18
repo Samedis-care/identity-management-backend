@@ -33,15 +33,16 @@ class Api::V1::App::SocialAuthController < ApplicationController
 
     # 2. Build an OmniAuth-compatible auth hash and find/create the user
     auth = build_auth_hash(provider, claims)
-    user = User.from_omniauth(auth)
+    user = User.from_omniauth(auth, email_trusted: SocialEmailTrust.id_token?(provider, claims))
     user.app_context = current_app
 
     # Handle Apple first-sign-in name (only sent once by Apple)
-    if provider == 'apple' && params[:name].present?
+    # not for a user from_omniauth rejected: saving it would re-validate, drop its errors and
+    # could open the account it refused
+    if provider == 'apple' && params[:name].present? && user.errors.empty?
       user.first_name = params.dig(:name, :first) if params.dig(:name, :first).present?
       user.last_name = params.dig(:name, :last) if params.dig(:name, :last).present?
-      # not save!: a user rejected by from_omniauth (e.g. blacklisted email domain) is unsaved and
-      # therefore always changed?; save re-validates and keeps the errors for the check below
+      # not save!: the check below turns errors into a 422
       user.save if user.changed?
     end
 
@@ -112,7 +113,9 @@ class Api::V1::App::SocialAuthController < ApplicationController
   def build_auth_hash(provider, claims)
     OpenStruct.new(
       provider: provider_name(provider),
-      uid: claims['sub'],
+      uid: provider_uid(provider, claims),
+      # until #2369 the native Microsoft login linked accounts by sub
+      extra: OpenStruct.new(legacy_uids: provider == 'microsoft' ? [claims['sub']] : []),
       credentials: OpenStruct.new(
         token: nil,
         refresh_token: nil,
@@ -127,6 +130,13 @@ class Api::V1::App::SocialAuthController < ApplicationController
         locale: claims['locale']
       )
     )
+  end
+
+  # The id the account is linked by. For Microsoft that is the object id (oid), which the
+  # browser login stores too (Graph's user id; for a personal account in another form, see
+  # User.omniauth_uids); sub differs per app registration.
+  def provider_uid(provider, claims)
+    provider == 'microsoft' ? claims['oid'] : claims['sub']
   end
 
   def provider_name(provider)

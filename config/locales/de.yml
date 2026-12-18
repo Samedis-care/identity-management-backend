@@ -178,6 +178,7 @@ de:
     email:
       blacklisted: 'Adresse ist leider nicht gültig'
       confirmation: Wiederholung ist inkorrekt
+      social_unverified: 'Dein Anmeldeanbieter bestätigt nicht, dass diese E-Mail-Adresse dir gehört, deshalb kann sie nicht für die Anmeldung genutzt werden. Melde dich stattdessen mit E-Mail-Adresse und Passwort an oder registriere dich damit.'
     missing_app: Es wurde keine App definiert um diese Aktion auszuführen
     user:
       quit_failed: Beim Verlassen der App ist ein Fehler aufgetreten.

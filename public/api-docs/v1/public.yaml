@@ -2995,3 +2995,17 @@ paths:
                 properties:
                   meta:
                     "$ref": "#/components/schemas/meta"
+        '422':
+          description: |
+            The account cannot be signed in (error `oauth_error`), e.g. because the email domain is
+            blocked, or because the provider does not confirm the email and no account is linked to
+            this provider account yet. An email only finds or opens an account when the provider
+            confirms it (Google and Apple: `email_verified`; Microsoft: the email is on a verified
+            domain of the signing tenant). Otherwise the provider's user id must already be linked.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"

@@ -177,6 +177,7 @@ fr:
     email:
       blacklisted: 'Malheureusement, l''adresse n''est pas valide'
       confirmation: La répétition est incorrecte
+      social_unverified: 'Votre fournisseur de connexion ne confirme pas que cette adresse e-mail vous appartient, elle ne peut donc pas être utilisée pour la connexion. Connectez-vous ou inscrivez-vous plutôt avec votre adresse e-mail et un mot de passe.'
     missing_app: Aucune application n'a été définie pour effectuer cette action
     user:
       quit_failed: Une erreur s'est produite en quittant l'application.
