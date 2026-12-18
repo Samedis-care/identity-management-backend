@@ -21,9 +21,10 @@ module SocialEmailTrust
     when 'google_oauth2' then auth.info&.email.present?
     when 'apple' then auth.info&.email.present? && verified?(auth.info.email_verified)
     when 'microsoft_graph'
-      microsoft?(email: auth.info&.email,
-                 upn: auth.extra&.raw_info&.userPrincipalName,
-                 xms_edov: back_channel_id_token_claims(auth)['xms_edov'])
+      # Graph's userPrincipalName is the UPN in the tenant that signed in, also for a guest
+      microsoft?(email: auth.info&.email, upn: auth.extra&.raw_info&.userPrincipalName) do
+        verified_id_token_claims(auth.extra&.params&.[]('id_token'))['xms_edov']
+      end
     else false
     end
   end
@@ -31,21 +32,21 @@ module SocialEmailTrust
   # Native logins: claims of an id_token SocialTokenVerifier has already verified.
   def id_token?(provider, claims)
     return false if claims['email'].blank?
+    return verified?(claims['email_verified']) unless provider.to_s == 'microsoft'
+    # A guest's token names the guest's home sign-in name in preferred_username, not a name on a
+    # domain the signing tenant verified; idp differs from iss exactly for guests.
+    return false if claims['idp'].present? && claims['idp'] != claims['iss']
 
-    if provider.to_s == 'microsoft'
-      microsoft?(email: claims['email'], upn: claims['preferred_username'], xms_edov: claims['xms_edov'])
-    else
-      # a missing email_verified is not verified
-      verified?(claims['email_verified'])
-    end
+    microsoft?(email: claims['email'], upn: claims['preferred_username']) { claims['xms_edov'] }
   end
 
-  def microsoft?(email:, upn:, xms_edov:)
+  # the block returns the xms_edov claim; it is only asked for when the domains differ
+  def microsoft?(email:, upn:)
     email_domain = domain(email)
     return false if email_domain.blank?
-    return true if verified?(xms_edov)
+    return true if email_domain.casecmp?(domain(upn).to_s)
 
-    email_domain.casecmp?(domain(upn).to_s)
+    block_given? && verified?(yield)
   end
 
   def verified?(value)
@@ -57,14 +58,13 @@ module SocialEmailTrust
     parts.last.presence if parts.size > 1
   end
 
-  # The id_token of the browser flow came straight from Microsoft's token endpoint over TLS, which
-  # OpenID Connect Core 3.1.3.7 accepts in place of a signature check.
-  def back_channel_id_token_claims(auth)
-    id_token = auth.extra&.params&.[]('id_token')
+  # The id_token of the browser login's token response, checked like a native one: the strategy
+  # can also take a token response from request parameters, and those are the user's to choose.
+  def verified_id_token_claims(id_token)
     return {} if id_token.blank?
 
-    JWT.decode(id_token, nil, false).first || {}
-  rescue JWT::DecodeError
+    SocialTokenVerifier.new(provider: 'microsoft', id_token:).verify!
+  rescue SocialTokenVerifier::VerificationError
     {}
   end
 end

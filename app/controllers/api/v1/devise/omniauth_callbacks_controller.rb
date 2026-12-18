@@ -26,6 +26,9 @@ class Api::V1::Devise::OmniauthCallbacksController < ::Devise::OmniauthCallbacks
         error: 'oauth_incomplete',
         message: (user.errors.attribute_names - [:password]).join(',')
       })
+      # the login page shows failure_message in a dialog, so the user learns why
+      shown = user.errors.reject { |e| e.attribute == :password }.map(&:full_message)
+      q[:failure_message] = shown.join(' ') if shown.any?
       login_url.query = URI.encode_www_form(q)
       redirect_to login_url.to_s, allow_other_host: true and return
     end

@@ -114,6 +114,8 @@ class Api::V1::App::SocialAuthController < ApplicationController
     OpenStruct.new(
       provider: provider_name(provider),
       uid: provider_uid(provider, claims),
+      # until #2369 the native Microsoft login linked accounts by sub
+      extra: OpenStruct.new(legacy_uids: provider == 'microsoft' ? [claims['sub']] : []),
       credentials: OpenStruct.new(
         token: nil,
         refresh_token: nil,
@@ -131,7 +133,8 @@ class Api::V1::App::SocialAuthController < ApplicationController
   end
 
   # The id the account is linked by. For Microsoft that is the object id (oid), which the
-  # browser login stores too (Graph's user id); sub differs per app registration.
+  # browser login stores too (Graph's user id; for a personal account in another form, see
+  # User.omniauth_uids); sub differs per app registration.
   def provider_uid(provider, claims)
     provider == 'microsoft' ? claims['oid'] : claims['sub']
   end

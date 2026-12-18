@@ -37,6 +37,22 @@ RSpec.describe SocialEmailTrust do
 
         expect(described_class.id_token?('microsoft', spoofed)).to be(false)
       end
+
+      # a guest's preferred_username is its home sign-in name, which proves nothing about the
+      # domains the signing tenant verified
+      it 'does not trust the token of a guest (idp differs from iss)' do
+        guest = claims.merge('iss' => 'https://login.microsoftonline.com/aaaa/v2.0',
+                             'idp' => 'https://sts.windows.net/bbbb/')
+
+        expect(described_class.id_token?('microsoft', guest)).to be(false)
+      end
+
+      it 'trusts the token of a member (idp equal to iss)' do
+        member = claims.merge('iss' => 'https://login.microsoftonline.com/aaaa/v2.0',
+                              'idp' => 'https://login.microsoftonline.com/aaaa/v2.0')
+
+        expect(described_class.id_token?('microsoft', member)).to be(true)
+      end
     end
 
     context 'with Google or Apple' do
@@ -96,13 +112,27 @@ RSpec.describe SocialEmailTrust do
         expect(described_class.omniauth?(a)).to be(false)
       end
 
-      it 'trusts xms_edov from the id_token of the token response' do
-        id_token = JWT.encode({ 'xms_edov' => true }, nil, 'none')
-        a = auth('microsoft_graph', info: { email: },
-                                    extra: { raw_info: { userPrincipalName: 'x@customer.onmicrosoft.com' },
-                                             params: { 'id_token' => id_token } })
+      def edov_auth(id_token)
+        auth('microsoft_graph', info: { email: },
+                                extra: { raw_info: { userPrincipalName: 'x@customer.onmicrosoft.com' },
+                                         params: { 'id_token' => id_token } })
+      end
 
-        expect(described_class.omniauth?(a)).to be(true)
+      it 'trusts xms_edov from a verified id_token of the token response' do
+        verifier = instance_double(SocialTokenVerifier, verify!: { 'xms_edov' => true })
+        allow(SocialTokenVerifier).to receive(:new).with(provider: 'microsoft', id_token: 'signed').and_return(verifier)
+
+        expect(described_class.omniauth?(edov_auth('signed'))).to be(true)
+      end
+
+      # the strategy can also build its token response from request parameters
+      it 'does not trust xms_edov from an unsigned id_token' do
+        jwks = instance_double(Net::HTTPSuccess, body: { 'keys' => [] }.to_json)
+        allow(jwks).to receive(:is_a?).with(Net::HTTPSuccess).and_return(true)
+        allow(Net::HTTP).to receive(:get_response).and_return(jwks)
+        Rails.cache.delete('social_token_verifier:jwks:microsoft')
+
+        expect(described_class.omniauth?(edov_auth(JWT.encode({ 'xms_edov' => true }, nil, 'none')))).to be(false)
       end
 
       it 'does not trust an unreadable id_token' do

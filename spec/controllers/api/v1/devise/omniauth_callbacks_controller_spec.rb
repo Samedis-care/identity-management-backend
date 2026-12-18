@@ -277,6 +277,8 @@ RSpec.describe Api::V1::Devise::OmniauthCallbacksController, type: :controller d
       get :microsoft_graph, params: { app: 'identity-management' }
 
       expect(response.location).to include('error=oauth_incomplete')
+      expect(Rack::Utils.parse_query(URI.parse(response.location).query)['failure_message'])
+        .to eq(I18n.t('errors.email.social_unverified'))
       expect(Doorkeeper::AccessToken).not_to have_received(:create)
       expect(victim.reload.uid).to be_nil
     end

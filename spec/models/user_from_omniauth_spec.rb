@@ -60,6 +60,25 @@ RSpec.describe User, '.from_omniauth' do
       expect(user.reload.email).to eq(email)
     end
 
+    # until #2369 the native Microsoft login stored sub; it now stores oid and keeps sub as legacy id
+    it 'signs in an account linked by the legacy native sub and relinks it to the oid' do
+      linked = create_user(email, provider: 'microsoft_graph', uid: "pairwise-#{sfx}")
+      native = OpenStruct.new(provider: 'microsoft_graph', uid: oid,
+                              extra: OpenStruct.new(legacy_uids: ["pairwise-#{sfx}"]),
+                              info: OpenStruct.new(email:), credentials: OpenStruct.new(token: nil))
+
+      expect(described_class.from_omniauth(native, email_trusted: false)).to eq(linked)
+      expect(linked.reload.uid).to eq(oid)
+    end
+
+    it 'matches a personal Microsoft account stored by its Graph id with the oid of its token' do
+      puid = SecureRandom.hex(8)
+      linked = create_user(email, provider: 'microsoft_graph', uid: puid)
+      token_oid = "00000000-0000-0000-#{puid[0, 4]}-#{puid[4, 12]}"
+
+      expect(described_class.from_omniauth(auth(uid: token_oid), email_trusted: false)).to eq(linked)
+    end
+
     it 'does not take the link of another provider' do
       create_user(email, provider: 'google_oauth2', uid: oid)
 

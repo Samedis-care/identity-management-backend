@@ -308,9 +308,27 @@ class User < ApplicationDocument
   # the account a social login's provider user id is linked to; several accounts can carry the
   # same id, because a login used to link whichever account had the login's email
   def self.linked_to_omniauth(auth)
-    return if auth.provider.blank? || auth.uid.blank?
+    uids = omniauth_uids(auth)
+    return if auth.provider.blank? || uids.empty?
 
-    login_allowed.where(provider: auth.provider, uid: auth.uid.to_s).order_by(current_sign_in_at: :desc).first
+    login_allowed.where(provider: auth.provider, :uid.in => uids).order_by(current_sign_in_at: :desc).first
+  end
+
+  # every form the login's user id can be stored in: the native login stored Microsoft's sub
+  # (extra.legacy_uids) before #2369, and Graph names a personal Microsoft account by the last
+  # 16 hex digits of the oid its tokens carry (00000000-0000-0000-xxxx-xxxxxxxxxxxx)
+  def self.omniauth_uids(auth)
+    uids = [auth.uid, *auth.extra&.legacy_uids].compact_blank.map(&:to_s)
+    return uids.uniq unless auth.provider == 'microsoft_graph'
+
+    uids += uids.filter_map do |uid|
+      if (m = uid.match(/\A0{8}-0{4}-0{4}-(\h{4})-(\h{12})\z/))
+        "#{m[1]}#{m[2]}".downcase
+      elsif uid.match?(/\A\h{16}\z/)
+        "00000000-0000-0000-#{uid[0, 4]}-#{uid[4, 12]}".downcase
+      end
+    end
+    uids.uniq
   end
 
   def friendlyname
