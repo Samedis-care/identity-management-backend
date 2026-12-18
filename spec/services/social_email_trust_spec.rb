@@ -5,6 +5,7 @@ RSpec.describe SocialEmailTrust do
   describe '.id_token?' do
     context 'with Microsoft' do
       let(:claims) { { 'email' => 'someone@customer.test', 'preferred_username' => 'someone@customer.test' } }
+      let(:tenant) { { 'tid' => 'aaaa', 'iss' => 'https://login.microsoftonline.com/aaaa/v2.0' } }
 
       it 'trusts an email on the domain of the sign-in name' do
         expect(described_class.id_token?('microsoft', claims)).to be(true)
@@ -40,18 +41,24 @@ RSpec.describe SocialEmailTrust do
 
       # a guest's preferred_username is its home sign-in name, which proves nothing about the
       # domains the signing tenant verified
-      it 'does not trust the token of a guest (idp differs from iss)' do
-        guest = claims.merge('iss' => 'https://login.microsoftonline.com/aaaa/v2.0',
-                             'idp' => 'https://sts.windows.net/bbbb/')
+      it 'does not trust a guest from another tenant' do
+        guest = claims.merge(tenant, 'idp' => 'https://sts.windows.net/bbbb/')
 
         expect(described_class.id_token?('microsoft', guest)).to be(false)
       end
 
-      it 'trusts the token of a member (idp equal to iss)' do
-        member = claims.merge('iss' => 'https://login.microsoftonline.com/aaaa/v2.0',
-                              'idp' => 'https://login.microsoftonline.com/aaaa/v2.0')
+      it 'does not trust a guest signed in by one-time passcode' do
+        expect(described_class.id_token?('microsoft', claims.merge(tenant, 'idp' => 'mail'))).to be(false)
+      end
+
+      it 'trusts a member whose idp names its own tenant in the v1 form' do
+        member = claims.merge(tenant, 'idp' => 'https://sts.windows.net/aaaa/')
 
         expect(described_class.id_token?('microsoft', member)).to be(true)
+      end
+
+      it 'trusts a member whose idp equals iss' do
+        expect(described_class.id_token?('microsoft', claims.merge(tenant, 'idp' => tenant['iss']))).to be(true)
       end
     end
 

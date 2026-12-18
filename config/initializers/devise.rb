@@ -25,6 +25,8 @@ Rails.application.config.middleware.use OmniAuth::Builder do
   # Skipping it here leaves nOAuth open no wider: User.from_omniauth checks the same
   # (SocialEmailTrust) itself, and only where it matters -- an email that would find or
   # open an account. A login already linked by the Microsoft user id passes regardless.
+  # So AZURE_SKIP_DOMAIN_VERIFICATION only controls the gem's check: listing a domain no
+  # longer lets an email on it find or open an account without passing SocialEmailTrust.
   skip_domain_verification = true
   if ENV['AZURE_SKIP_DOMAIN_VERIFICATION'].to_s.to_boolean === false
     # allows setting this to false via application.yml

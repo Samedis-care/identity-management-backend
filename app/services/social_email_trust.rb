@@ -34,8 +34,8 @@ module SocialEmailTrust
     return false if claims['email'].blank?
     return verified?(claims['email_verified']) unless provider.to_s == 'microsoft'
     # A guest's token names the guest's home sign-in name in preferred_username, not a name on a
-    # domain the signing tenant verified; idp differs from iss exactly for guests.
-    return false if claims['idp'].present? && claims['idp'] != claims['iss']
+    # domain the signing tenant verified.
+    return false if guest?(claims)
 
     microsoft?(email: claims['email'], upn: claims['preferred_username']) { claims['xms_edov'] }
   end
@@ -47,6 +47,17 @@ module SocialEmailTrust
     return true if email_domain.casecmp?(domain(upn).to_s)
 
     block_given? && verified?(yield)
+  end
+
+  # Microsoft writes idp only when another identity provider authenticated the user: the guest's
+  # home tenant (in the v1 form https://sts.windows.net/{tid}/) or e.g. one-time passcodes. An idp
+  # naming the token's own tenant is no guest, whatever form it takes.
+  def guest?(claims)
+    idp = claims['idp'].to_s
+    return false if idp.blank? || idp == claims['iss']
+
+    tid = claims['tid'].to_s
+    tid.blank? || !idp.include?(tid)
   end
 
   def verified?(value)
