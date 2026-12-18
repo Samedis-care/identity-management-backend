@@ -264,12 +264,26 @@ class User < ApplicationDocument
     where(:actor_id.in => Actor.tenants.find(tenant_id).descendants.mappings.available.pluck(:map_actor_id))
   end
 
-  def self.from_omniauth(auth)
-    # Either create a User record or update it based on the provider (Google) and the UID
-    user = login_allowed.where(email: auth.info.email&.downcase).first_or_initialize
+  # Finds or creates the account of a social login (see SocialEmailTrust for email_trusted).
+  # A trusted email finds or opens the account by email, as it always did. An untrusted one is
+  # never used to find or open an account (nOAuth), so such a login works only for an account
+  # already linked to the provider's user id. A refused login returns an unsaved user carrying
+  # the error.
+  def self.from_omniauth(auth, email_trusted:)
+    email = auth.info.email&.downcase.presence
+    user = if email_trusted && email
+             login_allowed.where(email:).first_or_initialize
+           else
+             linked_to_omniauth(auth)
+           end
+    unless user
+      user = new(email: auth.info.email&.downcase)
+      user.errors.add(:email, I18n.t('errors.email.social_unverified'), full_sentence: true)
+      return user
+    end
+
+    user.attributes = { provider: auth.provider, uid: auth.uid } if auth.uid.present?
     user.attributes = {
-      provider: auth.provider,
-      uid: auth.uid,
       token: auth.credentials.token,
       expires: auth.credentials.expires,
       expires_at: auth.credentials.expires_at,
@@ -289,6 +303,14 @@ class User < ApplicationDocument
     # turn user.errors into a login redirect / 422, e.g. for a blacklisted email domain
     user.save
     user
+  end
+
+  # the account a social login's provider user id is linked to; several accounts can carry the
+  # same id, because a login used to link whichever account had the login's email
+  def self.linked_to_omniauth(auth)
+    return if auth.provider.blank? || auth.uid.blank?
+
+    login_allowed.where(provider: auth.provider, uid: auth.uid.to_s).order_by(current_sign_in_at: :desc).first
   end
 
   def friendlyname

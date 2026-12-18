@@ -87,10 +87,12 @@ RSpec.describe SocialTokenVerifier do
       expect { verifier.verify! }.to raise_error(SocialTokenVerifier::VerificationError, /Invalid issuer/)
     end
 
-    it 'rejects a token without email' do
-      token = build_token(valid_claims.except('email'))
+    # Samedis-care/samedis-care-issues#2369: the user id identifies the account; an email is
+    # only needed to find or open one, which SocialEmailTrust refuses without one
+    it 'accepts a token without email' do
+      token = build_token(valid_claims.except('email', 'email_verified'))
       verifier = described_class.new(provider:, id_token: token)
-      expect { verifier.verify! }.to raise_error(SocialTokenVerifier::VerificationError, /No email/)
+      expect(verifier.verify!['sub']).to eq(valid_claims['sub'])
     end
 
     it 'rejects a token with unverified email' do

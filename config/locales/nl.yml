@@ -166,6 +166,7 @@ nl:
     email:
       blacklisted: 'Helaas is het adres niet geldig'
       confirmation: Herhaling is onjuist
+      social_unverified: 'Je aanmeldprovider bevestigt niet dat dit e-mailadres van jou is, daarom kan het niet worden gebruikt om je aan te melden. Meld je in plaats daarvan aan of registreer je met je e-mailadres en een wachtwoord.'
     missing_app: Er is geen app gedefinieerd om deze actie uit te voeren
     user:
       quit_failed: Er is een fout opgetreden bij het verlaten van de app.

@@ -131,7 +131,8 @@ class Api::V1::Devise::OmniauthCallbacksController < ::Devise::OmniauthCallbacks
 
   def user
     @user ||= begin
-      _user = User.from_omniauth(auth)
+      email_trusted = SocialEmailTrust.omniauth?(auth, custom_auth_provider: @custom_auth_provider)
+      _user = User.from_omniauth(auth, email_trusted:)
       _user.app_context = current_app
       _user.invite_token = invite_token
       _user.redirect_path = _user.redirect_host = state[:redirect_host] || params[:redirect_host]

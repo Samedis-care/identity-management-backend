@@ -113,16 +113,15 @@ class SocialTokenVerifier
     raise VerificationError, "Invalid audience: #{aud}"
   end
 
+  # A token without an email still identifies its account by its user id; whether the email may
+  # find or open an account is SocialEmailTrust's call, and a missing email_verified is "no" there.
   def validate_email!(claims)
-    email = claims['email']
-    raise VerificationError, 'No email in token claims' if email.blank?
-
     # Google provides email_verified as boolean or string
-    if claims.key?('email_verified')
-      verified = claims['email_verified']
-      verified = verified == 'true' if verified.is_a?(String)
-      raise VerificationError, 'Email not verified by provider' unless verified
-    end
+    return unless claims['email'].present? && claims.key?('email_verified')
+
+    verified = claims['email_verified']
+    verified = verified == 'true' if verified.is_a?(String)
+    raise VerificationError, 'Email not verified by provider' unless verified
   end
 
   def resolve_issuers

@@ -158,6 +158,64 @@ RSpec.describe 'Social Auth Endpoint', type: :request do
       end
     end
 
+    # Samedis-care/samedis-care-issues#2369 (nOAuth): any Entra tenant can sign a token whose
+    # email is someone else's address
+    context 'with a Microsoft id_token' do
+      let(:sfx) { SecureRandom.hex(4) }
+      let(:email) { "victim-#{sfx}@customer-#{sfx}.test" }
+      let(:oid) { SecureRandom.uuid }
+      let(:ms_claims) do
+        {
+          'sub' => "pairwise-#{sfx}", 'oid' => oid, 'tid' => SecureRandom.uuid,
+          'email' => email, 'preferred_username' => "attacker-#{sfx}@attacker-#{sfx}.onmicrosoft.com",
+          'name' => 'Ms User', 'iss' => "https://login.microsoftonline.com/#{SecureRandom.uuid}/v2.0",
+          'aud' => 'test-azure-client-id', 'exp' => 1.hour.from_now.to_i, 'iat' => Time.current.to_i
+        }
+      end
+
+      before { ENV['AZURE_APPLICATION_CLIENT_ID'] = 'test-azure-client-id' }
+
+      after do
+        ENV['AZURE_APPLICATION_CLIENT_ID'] = nil
+        User.where(email:).each(&:destroy)
+      end
+
+      def existing_user(**attrs)
+        User.create!(email:, password: 'TestPassword123!', password_confirmation: 'TestPassword123!',
+                     first_name: 'Existing', last_name: 'User', confirmed_at: Time.current, **attrs)
+      end
+
+      it 'refuses to sign in to an existing account by a spoofed email' do
+        existing_user
+
+        post url, params: { provider: 'microsoft', id_token: build_token(ms_claims) }.to_json, headers: json_headers
+
+        expect(response.status).to eq(422)
+        expect(response.body).to include(I18n.t('errors.email.social_unverified'))
+        expect(response.body).not_to include('access_token')
+      end
+
+      it 'signs in the account linked to the object id' do
+        user = existing_user(provider: 'microsoft_graph', uid: oid)
+
+        post url, params: { provider: 'microsoft', id_token: build_token(ms_claims) }.to_json, headers: json_headers
+
+        expect(response.status).to eq(200)
+        expect(Doorkeeper::AccessToken.find_by(token: JSON.parse(response.body)['access_token']).resource_owner_id)
+          .to eq(user.id)
+      end
+
+      it 'links an account by an email on the sign-in domain to the object id, not sub' do
+        user = existing_user
+        claims = ms_claims.merge('preferred_username' => "someone@customer-#{sfx}.test")
+
+        post url, params: { provider: 'microsoft', id_token: build_token(claims) }.to_json, headers: json_headers
+
+        expect(response.status).to eq(200)
+        expect([user.reload.provider, user.uid]).to eq(['microsoft_graph', oid])
+      end
+    end
+
     context 'with a valid token but expired signature' do
       it 'returns 401' do
         expired_claims = valid_claims.merge('exp' => 1.hour.ago.to_i)
