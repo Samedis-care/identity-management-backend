@@ -137,8 +137,8 @@ RSpec.describe 'Tenant API tokens' do
       expect(Actors::ApiTokenGroup.find(api_token.group_id).deleted).to be(true)
       get tokens_path, headers: bearer(person_token(writer))
       expect(json['data']).to be_empty
-      expect(AccountActivity.where(api_token_id: api_token.id, event: AccountActivity::EVENT_API_TOKEN_REVOKED).count)
-        .to eq(1)
+      expect(AccountActivity.where(api_token_id: api_token.id, event: AccountActivity::EVENT_API_TOKEN_REVOKED)
+                            .pluck(:by_user_id, :ip)).to eq([[writer.id, '127.0.0.1']])
     end
 
     it 'does not list the token group as a profile or among the tenant`s groups' do

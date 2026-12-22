@@ -65,7 +65,7 @@ class Api::V1::AccessControl::Tenant::ApiTokensController < Api::V1::JsonApiCont
 
   def destroy
     record = model_show.find(params[:id])
-    record.revoke!(by: current_user)
+    record.revoke!(by: current_user, ip: request.remote_ip.to_s.to_utf8.presence)
     render_jsonapi_msg({ success: true }, 200)
   end
 

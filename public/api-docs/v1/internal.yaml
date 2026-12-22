@@ -8385,12 +8385,16 @@ paths:
       x-gridfilter-fields:
       - _id
       - _keywords
+      - api_token_id
       - app
+      - by_user_id
       - created_at
       - device
+      - event
       - ip
       - location
       - navigator
+      - tenant_id
       - token_id
       - updated_at
       - user_id
@@ -8457,7 +8461,7 @@ paths:
           <details>
             <summary>The model defined these fields as allowed for filtering.</summary>
 
-            `_id`, `_keywords`, `app`, `created_at`, `device`, `ip`, `location`, `navigator`, `token_id`, `updated_at`, `user_id`
+            `_id`, `_keywords`, `api_token_id`, `app`, `by_user_id`, `created_at`, `device`, `event`, `ip`, `location`, `navigator`, `tenant_id`, `token_id`, `updated_at`, `user_id`
 
           </details>
       responses:

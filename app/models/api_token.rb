@@ -194,7 +194,7 @@ class ApiToken < ApplicationDocument
   end
 
   # Revokes the key and every access token issued for it. Idempotent.
-  def revoke!(by: nil)
+  def revoke!(by: nil, ip: nil)
     return false if revoked?
 
     now = Time.current
@@ -204,7 +204,7 @@ class ApiToken < ApplicationDocument
     # not a save: the group is a system actor, which Actor#before_save refuses
     # to delete.
     group&.set(deleted: true)
-    AccountActivity.log_api_token!(self, AccountActivity::EVENT_API_TOKEN_REVOKED, by:)
+    AccountActivity.log_api_token!(self, AccountActivity::EVENT_API_TOKEN_REVOKED, by:, ip:)
     true
   end
 
