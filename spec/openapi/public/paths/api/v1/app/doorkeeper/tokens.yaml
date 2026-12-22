@@ -17,6 +17,11 @@ paths:
         - `password` - Login with email and password
         - `refresh_token` - Refresh an expired access token
         - `recovery_email` - Login with recovery email
+        - `api_key` - Exchange a tenant`s API key for an access token of at most one hour,
+          without a refresh token. The answer is not the JSON:API user document: it holds
+          `token_type`, `access_token`, `expires_in`, `token_context` and `meta`. The
+          access token is accepted by `GET /api/v1/{app}/user` only, which answers with the
+          token`s tenant and candos.
 
         On successful login, the user is automatically added to the app's container.
 
@@ -45,7 +50,12 @@ paths:
                     - password
                     - refresh_token
                     - recovery_email
+                    - api_key
                   description: The OAuth2 grant type
+                api_key:
+                  type: string
+                  description: The API key (for grant_type "api_key"), shown once when the token was created
+                  format: password
                 username:
                   type: string
                   description: The email that the user registered with
@@ -146,6 +156,9 @@ paths:
                   expires_in:
                     type: number
                     description: OAuth2 token expiry in seconds (same as meta.expires_in)
+                  token_context:
+                    type: object
+                    description: Only for grant_type api_key, see token_context in AppUserSerializer
         "400":
           description: Invalid request (e.g. unsupported grant_type, invalid app)
           content:
@@ -156,7 +169,7 @@ paths:
                   meta:
                     "$ref": "#/components/schemas/meta"
         "401":
-          description: Invalid credentials or account locked
+          description: Invalid credentials or account locked; for grant_type api_key an unknown, revoked or expired key, or a key of another app (error api_key_invalid)
           content:
             application/json:
               schema:

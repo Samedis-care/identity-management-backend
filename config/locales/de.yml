@@ -44,6 +44,7 @@ de:
       missing_tenant_context: Mandantenkontext fehlt.
       token_expired: Nicht autorisiert. Das Sicherheitstoken ist abgelaufen.
       token_invalid: Nicht autorisiert. Das Sicherheitstoken ist ungültig.
+      api_key_invalid: "Nicht autorisiert. Der API-Schlüssel ist ungültig, widerrufen oder abgelaufen."
       unauthenticated: Anmeldung fehlgeschlagen. Der Sicherheitstoken ist 
         ungültig oder fehlt.
       otp_required: Anmeldung unvollständig. Einmalpasswort noch nicht 
@@ -200,6 +201,11 @@ de:
       other: '%{count} von %{total} Datensätzen konnten nicht gelöscht werden.'
   mongoid:
     attributes:
+      api_token:
+        name: "Name"
+        expires_at: "Ablaufdatum"
+        role_ids: "Rollen"
+        tenant_id: "Mandant"
       actor:
         short_name: Kurzname
       functionality:
@@ -257,6 +263,21 @@ de:
                 Modul mit diesem Identifikator.
             module:
               blank: darf nicht leer sein.
+        api_token:
+          attributes:
+            expires_at:
+              blank: "darf nicht leer sein."
+              in_the_past: "muss in der Zukunft liegen."
+              too_far: "darf höchstens %{years} Jahre in der Zukunft liegen."
+            name:
+              blank: "darf nicht leer sein."
+              too_long: "ist zu lang (höchstens %{count} Zeichen)."
+            role_ids:
+              blank: "müssen mindestens eine Rolle enthalten."
+              invalid: "enthalten eine ungültige ID."
+              not_available: "enthalten eine Rolle, die dieser Mandant nicht vergeben kann."
+            tenant_id:
+              invalid: "ist nicht verfügbar."
         role:
           attributes:
             description:
@@ -328,6 +349,13 @@ de:
       doorkeeper/access_token:
         one: Zugangstoken
         other: Zugriffstoken
+  api_token_mailer:
+    expiry_reminder:
+      subject: "%{app_name}: API-Token „%{name}“ läuft am %{date} ab"
+      header: "Ein API-Token läuft bald ab"
+      message: "Das API-Token „%{name}“ (%{prefix}…) von %{tenant} läuft am %{date} ab."
+      action: "Ein abgelaufenes Token lässt sich nicht verlängern. Damit die Integration weiterläuft, lege vor diesem Datum in der Zugriffsverwaltung ein neues Token an und trage dessen Schlüssel in der Integration ein."
+      reason: "Du erhältst diese E-Mail, weil du das Token angelegt hast oder die Zugriffsverwaltung von %{tenant} pflegst."
   mailer:
     greeting: 'Hallo %{user_name}.'
     manual_link_instructions: >-

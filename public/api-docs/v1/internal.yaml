@@ -399,6 +399,76 @@ components:
           nullable: true
           description: size of the uploaded image in bytes (the original, not the
             resized versions)
+    ApiTokenSerializer:
+      type: object
+      description: the main attributes of this record
+      properties:
+        id:
+          type: string
+          readOnly: true
+          description: unique record id
+        tenant_id:
+          type: string
+          readOnly: true
+          description: the tenant the token belongs to and acts in
+        name:
+          type: string
+          description: name of the integration that uses the token, at most 100 characters
+        prefix:
+          type: string
+          readOnly: true
+          description: first characters of the key, to recognise it
+        app:
+          type: string
+          readOnly: true
+          description: the app the token is valid for
+        role_ids:
+          type: array
+          description: ids of the roles the token holds; at least one, from the roles
+            this tenant`s profiles may have
+          items:
+            type: string
+        key:
+          type: string
+          readOnly: true
+          nullable: true
+          description: the plain key; only in the answer to creating the token, never
+            again
+        expires_at:
+          type: string
+          format: date-time
+          description: mandatory on creation, at most 2 years ahead; cannot be changed
+        last_used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: last exchange of the key or lookup of its principal
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: when it was revoked
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: created date
+        created_by_id:
+          type: string
+          readOnly: true
+          nullable: true
+          description: id of the user who created it
+        created_by_name:
+          type: string
+          readOnly: true
+          nullable: true
+          description: name of that user at the time
+        active:
+          type: boolean
+          readOnly: true
+          description: neither revoked nor expired
     AppAdminOverviewSerializer:
       type: object
       description: the main attributes of this record
@@ -1025,6 +1095,40 @@ components:
           type: boolean
           description: if otp_enabled this will be true if an OTP was provided to
             signal the login is complete
+        token_context:
+          type: object
+          description: |
+            Who the bearer token stands for. `kind` is `user` for a person's login and
+            `api_token` for a tenant's API token. An API token's answer has the same
+            attributes, but no email, no actor and no OTP, exactly one tenant (the
+            token's) with the token's candos, and `expires_at` of the key.
+          properties:
+            kind:
+              type: string
+              enum:
+              - user
+              - api_token
+              description: kind of principal behind the token
+            tenant_id:
+              type: string
+              nullable: true
+              description: the only tenant an API token acts in; null for a person
+            origin:
+              type: object
+              nullable: true
+              description: what issued the token; null for a person`s login
+              properties:
+                type:
+                  type: string
+                  description: e.g. api_token
+                id:
+                  type: string
+                  description: id of the API token
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'only for an API token: when its key expires'
         otp_provisioning_qr_code:
           type: string
           description: only when enabling OTP/MFA this will show an SVG image with
@@ -2654,6 +2758,711 @@ paths:
                 properties:
                   meta:
                     "$ref": "#/components/schemas/meta"
+  "/api/v1/access_control/tenant/{tenant_id}/api_tokens":
+    post:
+      summary: 'Tenant API Token: Create [POST]'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-apitokens-create
+      x-controller: Api::V1::AccessControl::Tenant::ApiTokensController
+      x-controller-action: create
+      x-route-name: v1_access_control_tenant_api_tokens
+      x-candos:
+      - "~/access-control.writer"
+      x-model-type: ApiToken
+      x-record-type: api_token
+      description: |-
+        API tokens of a tenant for sync integrations
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/access-control.writer
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant API Token tenant_id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: ApiToken created
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                description: Single endpoints will return an object as data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - attributes
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        default: api_token
+                      attributes:
+                        "$ref": "#/components/schemas/ApiTokenSerializer"
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: the main attributes of this record
+                  properties:
+                    expires_at:
+                      type: string
+                      format: date-time
+                      description: mandatory on creation, at most 2 years ahead; cannot
+                        be changed
+                    name:
+                      type: string
+                      description: name of the integration that uses the token, at
+                        most 100 characters
+                    role_ids:
+                      type: array
+                      description: ids of the roles the token holds; at least one,
+                        from the roles this tenant`s profiles may have
+                      items:
+                        type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                data[expires_at]:
+                  type: string
+                  format: date-time
+                  description: mandatory on creation, at most 2 years ahead; cannot
+                    be changed
+                data[name]:
+                  type: string
+                  description: name of the integration that uses the token, at most
+                    100 characters
+                data[role_ids]:
+                  type: array
+                  description: ids of the roles the token holds; at least one, from
+                    the roles this tenant`s profiles may have
+                  items:
+                    type: string
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data[expires_at]:
+                  type: string
+                  format: date-time
+                  description: mandatory on creation, at most 2 years ahead; cannot
+                    be changed
+                data[name]:
+                  type: string
+                  description: name of the integration that uses the token, at most
+                    100 characters
+                data[role_ids]:
+                  type: array
+                  description: ids of the roles the token holds; at least one, from
+                    the roles this tenant`s profiles may have
+                  items:
+                    type: string
+    get:
+      summary: 'Tenant API Token: List [GET]'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-apitokens-index
+      x-controller: Api::V1::AccessControl::Tenant::ApiTokensController
+      x-controller-action: index
+      x-route-name: v1_access_control_tenant_api_tokens
+      x-candos:
+      - "~/access-control.writer"
+      x-model-type: ApiToken
+      x-record-type: api_token
+      x-gridfilter-fields:
+      - created_at
+      - created_by_id
+      - created_by_name
+      - expires_at
+      - id
+      - last_used_at
+      - name
+      - prefix
+      description: |-
+        API tokens of a tenant for sync integrations
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/access-control.writer
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant API Token tenant_id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      - name: quickfilter
+        in: query
+        schema:
+          type: string
+        description: performs a search in keywords
+      - name: page[number]
+        in: query
+        schema:
+          type: string
+        x-example: '1'
+        description: |
+          the page number (starts at 1, if not given or lower than 1 then
+          page 1 will automatically be assumed)'
+      - name: page[limit]
+        in: query
+        schema:
+          type: string
+        x-example: '10'
+        description: the number of records per page (might be limited on the server
+          side, use 0 to fetch no data to get only the total count)
+      - name: padding
+        in: query
+        schema:
+          type: string
+        x-example: '0'
+        description: 'manually adjust db offset: (page*per_page)+padding not required
+          for normal paging, in doubt omit'
+      - name: sort
+        in: query
+        schema:
+          type: string
+        description: |
+          JSON Array of Objects to sort the results by one
+          or more fields in the requested order.
+          Example:
+          `[{ property: "field1", direction: "ASC" }, { property: "field2", direction: "DESC" }]`
+      - name: gridfilter
+        in: query
+        schema:
+          type: string
+        description: |
+          String in JSON format for grid-based filtering.
+
+          <details>
+            <summary>The model defined these fields as allowed for filtering.</summary>
+
+            `created_at`, `created_by_id`, `created_by_name`, `expires_at`, `id`, `last_used_at`, `name`, `prefix`
+
+          </details>
+      responses:
+        '200':
+          description: ApiTokens list
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                description: List endpoints will return an array below data
+                properties:
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                      - id
+                      - type
+                      - attributes
+                      properties:
+                        id:
+                          type: string
+                        type:
+                          type: string
+                          default: api_token
+                        attributes:
+                          "$ref": "#/components/schemas/ApiTokenSerializer"
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+  "/api/v1/access_control/tenant/{tenant_id}/api_tokens/{id}":
+    delete:
+      summary: 'Tenant API Token: Delete [DELETE]'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-apitokens-destroy
+      x-controller: Api::V1::AccessControl::Tenant::ApiTokensController
+      x-controller-action: destroy
+      x-route-name: v1_access_control_tenant_api_tokens
+      x-candos:
+      - "~/access-control.writer"
+      x-model-type: ApiToken
+      x-record-type: api_token
+      description: |-
+        API tokens of a tenant for sync integrations
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/access-control.writer
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant API Token tenant_id
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        description: Tenant API Token id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: ApiToken deleted
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/meta"
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                type: object
+                description: |-
+                  Some server side rule prevented finishing this request.
+                  For example a multi delete might not have worked on all
+                  requested records due to some rule not allowing the delete.
+                  Please refer to the details in the response like
+                  - `meta.msg.error` error identifier
+                  - `meta.msg.message` message being displayed
+                  - `meta.msg.error_details` showing the attribute causing the problem
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+    get:
+      summary: 'Tenant API Token: Show [GET]'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-apitokens-show
+      x-controller: Api::V1::AccessControl::Tenant::ApiTokensController
+      x-controller-action: show
+      x-route-name: v1_access_control_tenant_api_tokens
+      x-candos:
+      - "~/access-control.writer"
+      x-model-type: ApiToken
+      x-record-type: api_token
+      description: |-
+        API tokens of a tenant for sync integrations
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/access-control.writer
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant API Token tenant_id
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        description: Tenant API Token id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: ApiToken view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                description: Single endpoints will return an object as data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - attributes
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        default: api_token
+                      attributes:
+                        "$ref": "#/components/schemas/ApiTokenSerializer"
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+    put:
+      summary: 'Tenant API Token: Update [PUT]'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-apitokens-update
+      x-controller: Api::V1::AccessControl::Tenant::ApiTokensController
+      x-controller-action: update
+      x-route-name: v1_access_control_tenant_api_tokens
+      x-candos:
+      - "~/access-control.writer"
+      x-model-type: ApiToken
+      x-record-type: api_token
+      description: |-
+        API tokens of a tenant for sync integrations
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/access-control.writer
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant API Token tenant_id
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        description: Tenant API Token id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: ApiToken updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                description: Single endpoints will return an object as data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - attributes
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        default: api_token
+                      attributes:
+                        "$ref": "#/components/schemas/ApiTokenSerializer"
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: the main attributes of this record
+                  properties:
+                    name:
+                      type: string
+                      description: name of the integration that uses the token, at
+                        most 100 characters
+                    role_ids:
+                      type: array
+                      description: ids of the roles the token holds; at least one,
+                        from the roles this tenant`s profiles may have
+                      items:
+                        type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                data[name]:
+                  type: string
+                  description: name of the integration that uses the token, at most
+                    100 characters
+                data[role_ids]:
+                  type: array
+                  description: ids of the roles the token holds; at least one, from
+                    the roles this tenant`s profiles may have
+                  items:
+                    type: string
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data[name]:
+                  type: string
+                  description: name of the integration that uses the token, at most
+                    100 characters
+                data[role_ids]:
+                  type: array
+                  description: ids of the roles the token holds; at least one, from
+                    the roles this tenant`s profiles may have
+                  items:
+                    type: string
   "/api/v1/access_control/tenant/{tenant_id}/groups":
     get:
       summary: 'Tenant Group: List [GET] available groups of this tenant'
@@ -3844,6 +4653,375 @@ paths:
                 properties:
                   meta:
                     "$ref": "#/components/schemas/meta"
+  "/api/v1/access_control/tenant/{tenant_id}/users/{id}":
+    delete:
+      summary: 'Tenant User: Delete [DELETE] authorized groups'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-users-destroy
+      x-controller: Api::V1::AccessControl::Tenant::UsersController
+      x-controller-action: destroy
+      x-route-name: v1_access_control_tenant_users
+      x-candos:
+      - "~/invitations.writer"
+      - "~/access-control.writer"
+      - identity-management/apps.admin
+      x-model-type: User
+      x-record-type: tenant_user_access
+      description: |-
+        Manage user access control for a tenant
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/invitations.writer
+         - ~/access-control.writer
+         - identity-management/apps.admin
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant User tenant_id
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        description: Tenant User id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: User deleted
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/meta"
+        '409':
+          description: Conflict
+          content:
+            application/json:
+              schema:
+                type: object
+                description: |-
+                  Some server side rule prevented finishing this request.
+                  For example a multi delete might not have worked on all
+                  requested records due to some rule not allowing the delete.
+                  Please refer to the details in the response like
+                  - `meta.msg.error` error identifier
+                  - `meta.msg.message` message being displayed
+                  - `meta.msg.error_details` showing the attribute causing the problem
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+    get:
+      summary: 'Tenant User: Show [GET] authorized groups'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-users-show
+      x-controller: Api::V1::AccessControl::Tenant::UsersController
+      x-controller-action: show
+      x-route-name: v1_access_control_tenant_users
+      x-candos:
+      - "~/access-control.reader"
+      - identity-management/apps.admin
+      x-model-type: User
+      x-record-type: tenant_user_access
+      description: |-
+        Manage user access control for a tenant
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/access-control.reader
+         - identity-management/apps.admin
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant User tenant_id
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        description: Tenant User id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: User view
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                description: Single endpoints will return an object as data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - attributes
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        default: tenant_user_access_overview
+                      attributes:
+                        "$ref": "#/components/schemas/TenantUserAccessOverviewSerializer"
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+    put:
+      summary: 'Tenant User: Update [PUT] authorized groups'
+      tags:
+      - Access Control
+      operationId: accesscontrol-tenant-users-update
+      x-controller: Api::V1::AccessControl::Tenant::UsersController
+      x-controller-action: update
+      x-route-name: v1_access_control_tenant_users
+      x-candos:
+      - "~/invitations.writer"
+      - "~/access-control.writer"
+      - identity-management/apps.admin
+      x-model-type: User
+      x-record-type: tenant_user_access
+      description: |-
+        Manage user access control for a tenant
+
+        ---
+
+        To use this endpoint the current user needs to be authorized for the
+        tenant to do any of these
+
+         - ~/invitations.writer
+         - ~/access-control.writer
+         - identity-management/apps.admin
+      security:
+      - Bearer: []
+      parameters:
+      - name: tenant_id
+        in: path
+        required: true
+        description: Tenant User tenant_id
+        schema:
+          type: string
+      - name: id
+        in: path
+        required: true
+        description: Tenant User id
+        schema:
+          type: string
+      - name: locale
+        in: query
+        description: to control the language returned
+        schema:
+          "$ref": "#/components/schemas/locales"
+      responses:
+        '200':
+          description: User updated
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                - data
+                description: Single endpoints will return an object as data
+                properties:
+                  data:
+                    type: object
+                    required:
+                    - id
+                    - type
+                    - attributes
+                    properties:
+                      id:
+                        type: string
+                      type:
+                        type: string
+                        default: tenant_user_access_overview
+                      attributes:
+                        "$ref": "#/components/schemas/TenantUserAccessOverviewSerializer"
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '400':
+          description: Some values that were sent couldn't be processed
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Check the returned info in meta/msg for details
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Wait for so many seconds as returned in the Retry-After
+                  header before accessing this endpoint again
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '401':
+          description: Unauthenticated
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Requires a valid login
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+        '403':
+          description: Unauthorized access
+          content:
+            application/json:
+              schema:
+                type: object
+                description: User is missing the access rights to do this
+                properties:
+                  meta:
+                    "$ref": "#/components/schemas/meta"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                data:
+                  type: object
+                  description: the main attributes of this record
+                  properties:
+                    access_group_ids:
+                      type: array
+                      description: id of an access group
+                      items:
+                        type: string
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              properties:
+                data[access_group_ids]:
+                  type: array
+                  description: id of an access group
+                  items:
+                    type: string
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                data[access_group_ids]:
+                  type: array
+                  description: id of an access group
+                  items:
+                    type: string
   "/api/v1/access_control/apps/{app_id}/tenant/{tenant_id}/users/{id}":
     delete:
       summary: 'Tenant User: Delete [DELETE] authorized groups'
@@ -4114,375 +5292,6 @@ paths:
         description: Tenant User app_id
         schema:
           type: string
-      - name: tenant_id
-        in: path
-        required: true
-        description: Tenant User tenant_id
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        description: Tenant User id
-        schema:
-          type: string
-      - name: locale
-        in: query
-        description: to control the language returned
-        schema:
-          "$ref": "#/components/schemas/locales"
-      responses:
-        '200':
-          description: User updated
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                description: Single endpoints will return an object as data
-                properties:
-                  data:
-                    type: object
-                    required:
-                    - id
-                    - type
-                    - attributes
-                    properties:
-                      id:
-                        type: string
-                      type:
-                        type: string
-                        default: tenant_user_access_overview
-                      attributes:
-                        "$ref": "#/components/schemas/TenantUserAccessOverviewSerializer"
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '400':
-          description: Some values that were sent couldn't be processed
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Check the returned info in meta/msg for details
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '429':
-          description: Too many requests
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Wait for so many seconds as returned in the Retry-After
-                  header before accessing this endpoint again
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '401':
-          description: Unauthenticated
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Requires a valid login
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '403':
-          description: Unauthorized access
-          content:
-            application/json:
-              schema:
-                type: object
-                description: User is missing the access rights to do this
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                data:
-                  type: object
-                  description: the main attributes of this record
-                  properties:
-                    access_group_ids:
-                      type: array
-                      description: id of an access group
-                      items:
-                        type: string
-          application/x-www-form-urlencoded:
-            schema:
-              type: object
-              properties:
-                data[access_group_ids]:
-                  type: array
-                  description: id of an access group
-                  items:
-                    type: string
-          multipart/form-data:
-            schema:
-              type: object
-              properties:
-                data[access_group_ids]:
-                  type: array
-                  description: id of an access group
-                  items:
-                    type: string
-  "/api/v1/access_control/tenant/{tenant_id}/users/{id}":
-    delete:
-      summary: 'Tenant User: Delete [DELETE] authorized groups'
-      tags:
-      - Access Control
-      operationId: accesscontrol-tenant-users-destroy
-      x-controller: Api::V1::AccessControl::Tenant::UsersController
-      x-controller-action: destroy
-      x-route-name: v1_access_control_tenant_users
-      x-candos:
-      - "~/invitations.writer"
-      - "~/access-control.writer"
-      - identity-management/apps.admin
-      x-model-type: User
-      x-record-type: tenant_user_access
-      description: |-
-        Manage user access control for a tenant
-
-        ---
-
-        To use this endpoint the current user needs to be authorized for the
-        tenant to do any of these
-
-         - ~/invitations.writer
-         - ~/access-control.writer
-         - identity-management/apps.admin
-      security:
-      - Bearer: []
-      parameters:
-      - name: tenant_id
-        in: path
-        required: true
-        description: Tenant User tenant_id
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        description: Tenant User id
-        schema:
-          type: string
-      - name: locale
-        in: query
-        description: to control the language returned
-        schema:
-          "$ref": "#/components/schemas/locales"
-      responses:
-        '200':
-          description: User deleted
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/meta"
-        '409':
-          description: Conflict
-          content:
-            application/json:
-              schema:
-                type: object
-                description: |-
-                  Some server side rule prevented finishing this request.
-                  For example a multi delete might not have worked on all
-                  requested records due to some rule not allowing the delete.
-                  Please refer to the details in the response like
-                  - `meta.msg.error` error identifier
-                  - `meta.msg.message` message being displayed
-                  - `meta.msg.error_details` showing the attribute causing the problem
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '400':
-          description: Some values that were sent couldn't be processed
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Check the returned info in meta/msg for details
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '429':
-          description: Too many requests
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Wait for so many seconds as returned in the Retry-After
-                  header before accessing this endpoint again
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '401':
-          description: Unauthenticated
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Requires a valid login
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '403':
-          description: Unauthorized access
-          content:
-            application/json:
-              schema:
-                type: object
-                description: User is missing the access rights to do this
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-    get:
-      summary: 'Tenant User: Show [GET] authorized groups'
-      tags:
-      - Access Control
-      operationId: accesscontrol-tenant-users-show
-      x-controller: Api::V1::AccessControl::Tenant::UsersController
-      x-controller-action: show
-      x-route-name: v1_access_control_tenant_users
-      x-candos:
-      - "~/access-control.reader"
-      - identity-management/apps.admin
-      x-model-type: User
-      x-record-type: tenant_user_access
-      description: |-
-        Manage user access control for a tenant
-
-        ---
-
-        To use this endpoint the current user needs to be authorized for the
-        tenant to do any of these
-
-         - ~/access-control.reader
-         - identity-management/apps.admin
-      security:
-      - Bearer: []
-      parameters:
-      - name: tenant_id
-        in: path
-        required: true
-        description: Tenant User tenant_id
-        schema:
-          type: string
-      - name: id
-        in: path
-        required: true
-        description: Tenant User id
-        schema:
-          type: string
-      - name: locale
-        in: query
-        description: to control the language returned
-        schema:
-          "$ref": "#/components/schemas/locales"
-      responses:
-        '200':
-          description: User view
-          content:
-            application/json:
-              schema:
-                type: object
-                required:
-                - data
-                description: Single endpoints will return an object as data
-                properties:
-                  data:
-                    type: object
-                    required:
-                    - id
-                    - type
-                    - attributes
-                    properties:
-                      id:
-                        type: string
-                      type:
-                        type: string
-                        default: tenant_user_access_overview
-                      attributes:
-                        "$ref": "#/components/schemas/TenantUserAccessOverviewSerializer"
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '400':
-          description: Some values that were sent couldn't be processed
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Check the returned info in meta/msg for details
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '429':
-          description: Too many requests
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Wait for so many seconds as returned in the Retry-After
-                  header before accessing this endpoint again
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '401':
-          description: Unauthenticated
-          content:
-            application/json:
-              schema:
-                type: object
-                description: Requires a valid login
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-        '403':
-          description: Unauthorized access
-          content:
-            application/json:
-              schema:
-                type: object
-                description: User is missing the access rights to do this
-                properties:
-                  meta:
-                    "$ref": "#/components/schemas/meta"
-    put:
-      summary: 'Tenant User: Update [PUT] authorized groups'
-      tags:
-      - Access Control
-      operationId: accesscontrol-tenant-users-update
-      x-controller: Api::V1::AccessControl::Tenant::UsersController
-      x-controller-action: update
-      x-route-name: v1_access_control_tenant_users
-      x-candos:
-      - "~/invitations.writer"
-      - "~/access-control.writer"
-      - identity-management/apps.admin
-      x-model-type: User
-      x-record-type: tenant_user_access
-      description: |-
-        Manage user access control for a tenant
-
-        ---
-
-        To use this endpoint the current user needs to be authorized for the
-        tenant to do any of these
-
-         - ~/invitations.writer
-         - ~/access-control.writer
-         - identity-management/apps.admin
-      security:
-      - Bearer: []
-      parameters:
       - name: tenant_id
         in: path
         required: true
