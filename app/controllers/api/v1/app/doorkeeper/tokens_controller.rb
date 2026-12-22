@@ -12,6 +12,12 @@ class Api::V1::App::Doorkeeper::TokensController < Doorkeeper::TokensController
     tag: 'Access Tokens'
   }.freeze
 
+  # Exchanges an ApiToken key for a short-lived access token
+  # (Samedis-care/samedis-care-issues#3940). Not a Doorkeeper grant flow on
+  # purpose: grant_flows in config/initializers/doorkeeper.rb is global and stays
+  # password + refresh_token, so nothing in Doorkeeper itself knows this grant.
+  API_KEY_GRANT = 'api_key'.freeze
+
   before_action :set_locale
 
   rescue_from Oauth::InvalidGrantWithReason do |e|
@@ -20,6 +26,7 @@ class Api::V1::App::Doorkeeper::TokensController < Doorkeeper::TokensController
 
   def create
     grant_type = params[:grant_type].to_s.strip.downcase
+    return create_from_api_key if grant_type.eql?(API_KEY_GRANT)
 
     if Doorkeeper.configuration.token_grant_types.exclude?(grant_type)
       render_jsonapi_error(I18n.t('auth.error.grant_type_invalid'), 'grant_type_invalid', 400) and return
@@ -142,6 +149,31 @@ class Api::V1::App::Doorkeeper::TokensController < Doorkeeper::TokensController
   end
 
   private
+
+  # The access token is issued for at most ApiToken::ACCESS_TOKEN_LIFETIME and
+  # without a refresh token, so it cannot be renewed here or turned into a
+  # 30-day session. Unlike the password grant it never touches a User: the
+  # token has no resource owner, and only GET /api/v1/:app/user accepts it.
+  def create_from_api_key
+    api_token = ApiToken.find_by_key(params[:api_key])
+    unless api_token&.usable? && api_token.app.eql?(current_app)
+      render_jsonapi_error(I18n.t('auth.error.api_key_invalid'), 'api_key_invalid', 401) and return
+    end
+
+    ip = request.remote_ip.to_s.to_utf8.presence
+    navigator = request.user_agent.to_s.to_utf8.presence
+    access_token = api_token.issue_access_token!(ip:, navigator:)
+    api_token.touch_last_used!
+    AccountActivity.log_api_token!(api_token, AccountActivity::EVENT_API_TOKEN_USED, access_token:, ip:, navigator:)
+
+    render json: {
+      token_type: 'Bearer',
+      access_token: access_token.token,
+      expires_in: access_token.expires_in,
+      token_context: TokenContext.for_api_token(api_token),
+      meta: { token: access_token.token, expires_in: access_token.expires_in, app: api_token.app }
+    }
+  end
 
   # `authorize_response` has already persisted the token (and #create promoted it to
   # the full lifetime) by the time these rejection checks run. Revoke it before

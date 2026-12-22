@@ -1,0 +1,11 @@
+<%= @texts[:header] %>
+
+<%= t('mailer.greeting', user_name: @user.name) %>
+
+<%= @texts[:message] %>
+
+<%= @texts[:action] %>
+
+<%= @texts[:reason] %>
+
+<%= t('mailer.regards', app_name: @app.full_name) %>

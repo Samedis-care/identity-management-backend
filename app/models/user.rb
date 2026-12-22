@@ -1107,7 +1107,9 @@ class User < ApplicationDocument
   def set_access_group_ids=(tenant_groups_selected)
     raise 'MISSING TENANT CONTEXT' unless tenant_context.present?
 
-    tenant_groups_available = Actors::Group.where(parent_ids: tenant.id)
+    # exact type: Actors::Group.where would include API token groups, which take
+    # no members (Samedis-care/samedis-care-issues#3940)
+    tenant_groups_available = Actor.groups.where(parent_ids: tenant.id)
     _resulting_ids = []
     return unless tenant_groups_selected.is_a?(Array)
 
