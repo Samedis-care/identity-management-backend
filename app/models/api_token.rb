@@ -199,20 +199,23 @@ class ApiToken < ApplicationDocument
   attr_reader :cancelled_invitation_tokens
 
   # Revokes the key, every access token issued for it and its open invitations:
-  # whoever got hold of the key may have invited themself. Idempotent.
+  # whoever got hold of the key may have invited themself. Returns false if it
+  # was revoked before; it then still finishes what a failed run left behind.
   def revoke!(by: nil, ip: nil)
-    return false if revoked?
-
     now = Time.current
-    set(revoked_at: now, revoked_by_id: by&.id)
+    first_time = !revoked?
+    if first_time
+      # before the clean-up, so that nothing new is issued for the key meanwhile
+      set(revoked_at: now, revoked_by_id: by&.id)
+      AccountActivity.log_api_token!(self, AccountActivity::EVENT_API_TOKEN_REVOKED, by:, ip:)
+    end
     Doorkeeper::AccessToken.where(im_api_token_id: id.to_s, revoked_at: nil).update_all(revoked_at: now)
-    cancel_open_invitations!(now)
+    cancel_open_invitations!
     # The group's roles are of no use once the key is revoked. An atomic set,
     # not a save: the group is a system actor, which Actor#before_save refuses
     # to delete.
     group&.set(deleted: true)
-    AccountActivity.log_api_token!(self, AccountActivity::EVENT_API_TOKEN_REVOKED, by:, ip:)
-    true
+    first_time
   end
 
   # Users who get the expiry reminder: the creator and everyone holding
@@ -250,10 +253,11 @@ class ApiToken < ApplicationDocument
     Actors::Mapping.where(tenant_id:, cached_candos: "#{app}/access-control.writer", deleted: false)
   end
 
-  # Expired, not deleted: Invite.valid is what accepting and listing go by.
-  def cancel_open_invitations!(now)
+  # Deleted like an invitation that is cancelled by hand: an expired one would
+  # still be handed out by User#recent_invites for a day.
+  def cancel_open_invitations!
     open_invites = Invite.valid.where(api_token_id: id.to_s, :done.ne => true).pluck(:_id, :token)
-    Invite.where(:_id.in => open_invites.map(&:first)).update_all(valid_until: now) if open_invites.any?
+    Invite.where(:_id.in => open_invites.map(&:first)).delete_all if open_invites.any?
     @cancelled_invitation_tokens = open_invites.map(&:last)
   end
 

@@ -51,9 +51,9 @@ class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
   undef_method :update
 
   def create
-    super do |record, opts|
-      next [record, opts] if api_token_request?
+    return create_by_api_token if api_token_request?
 
+    super do |record, opts|
       opts[:meta] ||= {}
       opts[:meta][:access_groups] = ::AccessControl.for_tenant(current_tenant_id)
       [record, opts]
@@ -63,10 +63,26 @@ class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
   private
 
   def record_create
-    attributes = { app: current_app, tenant_id: current_tenant_id }
-    # so that revoking the key also ends its open invitations (ApiToken#revoke!)
-    attributes[:api_token_id] = current_api_token.id.to_s if api_token_request?
-    model_create.create(params_create.merge(attributes))
+    model_create.create(params_create.merge(app: current_app, tenant_id: current_tenant_id))
+  end
+
+  # The answer names neither the tenant's access groups nor whether the address
+  # has an account: a token must not be able to look up addresses in IM.
+  def create_by_api_token
+    record = model_create.new(params_create.merge(app: current_app, tenant_id: current_tenant_id,
+                                                  api_token_id: current_api_token.id.to_s))
+    record.validate
+    check_for_errors(record) || return
+    record.save!
+    # Revoked since #authorize_api_token: ApiToken#revoke! may have looked for
+    # open invitations before this one was stored.
+    if ApiToken.unrevoked.where(_id: current_api_token.id).none?
+      record.destroy
+      return render_api_token_invalid
+    end
+
+    record.has_account = nil
+    render_serialized_record(record:)
   end
 
   # Refused instead of stripped: the caller would otherwise take the invitation

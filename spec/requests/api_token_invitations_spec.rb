@@ -46,10 +46,19 @@ RSpec.describe 'Invitations and removals with an API token' do
         .to eq([[attributes['token'], email, tenant.id.to_s, true, api_token.id.to_s]])
     end
 
-    it 'does not answer the tenant`s access groups' do
+    it 'tells neither the tenant`s access groups nor whether the address has an account' do
+      invite(email: reader.email)
+
+      expect([response.status, json['meta'].key?('access_groups'), json.dig('data', 'attributes', 'has_account')])
+        .to eq([200, false, nil])
+    end
+
+    it 'leaves no invitation when the key is revoked while it is being created' do
+      headers
+      allow(SuppressionList).to receive(:release_bounced) { ApiToken.find(api_token.id).set(revoked_at: Time.current) }
       invite
 
-      expect(json['meta']).not_to have_key('access_groups')
+      expect([response.status, invites.count]).to eq([401, 0])
     end
 
     it 'takes what the SCB sends along' do
@@ -243,8 +252,16 @@ RSpec.describe 'Invitations and removals with an API token' do
       delete "#{tokens_path}/#{api_token.id}", headers: bearer(person_token(writer))
 
       expect([response.status, json.dig('meta', 'cancelled_invitation_tokens')]).to eq([200, [open_invite.token]])
-      expect(Invite.valid.where(app: im_app.name).pluck(:token)).to contain_exactly(done.token, by_person.token)
-      expect(open_invite.reload.accept!).to be_nil
+      expect(invites.pluck(:token)).to contain_exactly(done.token, by_person.token)
+    end
+
+    it 'finishes a revocation that failed midway when it is repeated' do
+      invite
+      api_token.set(revoked_at: Time.current)
+
+      delete "#{tokens_path}/#{api_token.id}", headers: bearer(person_token(writer))
+
+      expect([response.status, json.dig('meta', 'cancelled_invitation_tokens').size, invites.count]).to eq([200, 1, 0])
     end
 
     it 'answers an empty list without open invitations' do
