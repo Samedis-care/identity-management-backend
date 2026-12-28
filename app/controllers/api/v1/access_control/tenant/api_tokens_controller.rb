@@ -63,10 +63,14 @@ class Api::V1::AccessControl::Tenant::ApiTokensController < Api::V1::JsonApiCont
     render_serialized_record(record:, meta: { role_ids_before: })
   end
 
+  # meta.cancelled_invitation_tokens: the open invitations that ended with the
+  # key. A caller that keeps its own copy of them has to drop it, or it would
+  # take them for valid and never invite these people again.
   def destroy
     record = model_show.find(params[:id])
     record.revoke!(by: current_user, ip: request.remote_ip.to_s.to_utf8.presence)
-    render_jsonapi_msg({ success: true }, 200)
+    render_jsonapi_msg({ success: true }, 200,
+                       { cancelled_invitation_tokens: record.cancelled_invitation_tokens.to_a })
   end
 
   private

@@ -1,10 +1,18 @@
 class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
+  include ApiTokenAccess
 
   # Samedis-care/samedis-care-issues#3408: the default `authorize` checks User#global_candos
   # (all tenants), and record_create stamps the invite with the path tenant, so invitations.writer
   # in one tenant let a plain member of another invite themself into its admin group.
   skip_before_action :authorize
   before_action :tenant_authorize
+
+  # Samedis-care/samedis-care-issues#3940: a sync integration invites staff and
+  # cancels these invitations with its API token. For a token both need
+  # invitations.writer, the cando made for API accounts; access-control.writer
+  # is not enough, although it lets a person create one.
+  allow_api_token create: 'invitations.writer', destroy: 'invitations.writer'
+  before_action :require_plain_auto_join, only: :create, if: :api_token_request?
 
   MODEL_BASE = Invite
   MODEL = Invite.valid
@@ -32,6 +40,10 @@ class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
     }
   ].freeze
 
+  # What an API token may send: the plain auto-join into its own tenant. No
+  # access groups (it could invite somebody into an admin group) and no redirect.
+  API_TOKEN_CREATE = %w[email invitable_type invitable_id auto_accept valid_until].freeze
+
   SWAGGER = { tag: 'Tenant Invitations', name: 'Invitation', header: 'Manage tenant invitations for an app' }
 
   undef_method :index
@@ -40,6 +52,8 @@ class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
 
   def create
     super do |record, opts|
+      next [record, opts] if api_token_request?
+
       opts[:meta] ||= {}
       opts[:meta][:access_groups] = ::AccessControl.for_tenant(current_tenant_id)
       [record, opts]
@@ -49,7 +63,25 @@ class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
   private
 
   def record_create
-    model_create.create(params_create.merge(app: current_app, tenant_id: current_tenant_id))
+    attributes = { app: current_app, tenant_id: current_tenant_id }
+    # so that revoking the key also ends its open invitations (ApiToken#revoke!)
+    attributes[:api_token_id] = current_api_token.id.to_s if api_token_request?
+    model_create.create(params_create.merge(attributes))
+  end
+
+  # Refused instead of stripped: the caller would otherwise take the invitation
+  # for one that carries what it sent.
+  def require_plain_auto_join
+    return if performed?
+
+    attributes = params_create.to_h.compact_blank
+    return if (attributes.keys - API_TOKEN_CREATE).empty? &&
+              attributes['email'].present? &&
+              attributes['invitable_type'].eql?('tenant') &&
+              attributes['auto_accept'].to_s.eql?('true') &&
+              [nil, current_tenant_id].include?(attributes['invitable_id'])
+
+    render_jsonapi_error(I18n.t('auth.error.api_token_invitation'), 'api_token_invitation_invalid', 400)
   end
 
   # Samedis-care/samedis-care-issues#3757: the cando is checked against the path tenant, so
@@ -60,8 +92,10 @@ class Api::V1::App::Tenant::InvitationsController < Api::V1::JsonApiController
   # Tokens are unique, so the lookup by app and token leaves at most a few records.
   def records_destroy
     ids = params_json_api[:id].to_s.gsub(',', ' ').split(' ')
-    model_destroy.where(app: current_app, :token.in => ids)
-                 .select { |invite| invite.tenant_id.to_s == current_tenant_id.to_s }
+    invites = model_destroy.where(app: current_app, :token.in => ids)
+    # an API token cancels only the kind of invitation it may create
+    invites = invites.where(invitable_type: 'tenant') if api_token_request?
+    invites.select { |invite| invite.tenant_id.to_s == current_tenant_id.to_s }
   end
 
   def cando

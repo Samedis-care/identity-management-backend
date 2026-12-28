@@ -26,6 +26,8 @@ class Invite < ApplicationDocument
   field :valid_until, type: DateTime
   field :has_account, type: Boolean
   field :target_url, type: String
+  # The ApiToken that created it (Samedis-care/samedis-care-issues#3940).
+  field :api_token_id, type: String
 
   # Samedis-care/samedis-care-issues#2810 review round 1: Mongoid's DateTime demongoize
   # silently turns an unparseable string into nil (Time.zone.parse returns nil, no raise),
@@ -45,6 +47,7 @@ class Invite < ApplicationDocument
   index({ token: 1 }, { unique: false, name: 'invite_tokens' })
   index({ app: 1 }, { sparse: true, unique: false, name: 'invite_apps' })
   index({ tenant_id: 1 }, { sparse: true, unique: false, name: 'invite_tenants' })
+  index({ api_token_id: 1 }, { sparse: true, unique: false, name: 'invite_api_tokens' })
 
   belongs_to :user, optional: true
   belongs_to :tenant, class_name: 'Actors::Tenant'

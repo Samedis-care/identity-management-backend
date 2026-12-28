@@ -39,6 +39,8 @@ nl:
       token_expired: Niet bevoegd. Het beveiligingstoken is verlopen.
       token_invalid: Niet bevoegd. Het beveiligingstoken is ongeldig.
       api_key_invalid: "Niet bevoegd. De API-sleutel is ongeldig, ingetrokken of verlopen."
+      api_token_invitation: "Een API-sleutel mag alleen uitnodigen om gewoon lid te worden van de eigen instelling, zonder toegangsgroepen."
+      api_token_protected_user: "Deze persoon beheert de toegangsrechten van de instelling. Een API-sleutel kan deze persoon niet verwijderen."
       unauthenticated: Inloggen mislukt. Het beveiligingstoken is ongeldig of 
         ontbreekt.
       otp_required: Inloggen onvolledig. Eenmalig wachtwoord nog niet opgegeven.

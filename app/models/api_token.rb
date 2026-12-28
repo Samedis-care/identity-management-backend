@@ -8,8 +8,10 @@
 # short prefix to recognise it in lists. A client exchanges the key at
 # POST /api/v1/:app/oauth/token (grant_type=api_key) for an access token of at
 # most ACCESS_TOKEN_LIFETIME, without a refresh token. That access token
-# resolves at GET /api/v1/:app/user to this tenant and its candos only, and
-# authenticates nothing else in IM.
+# resolves at GET /api/v1/:app/user to this tenant and its candos only. Besides
+# that it is let into single actions by ApiTokenAccess.allow_api_token:
+# inviting staff, cancelling these invitations and removing a user from the
+# tenant. Everything else in IM answers 401.
 class ApiToken < ApplicationDocument
   include Mongoid::Document
   include Mongoid::Timestamps
@@ -193,13 +195,18 @@ class ApiToken < ApplicationDocument
     )
   end
 
-  # Revokes the key and every access token issued for it. Idempotent.
+  # Tokens of the invitations the last #revoke! ended.
+  attr_reader :cancelled_invitation_tokens
+
+  # Revokes the key, every access token issued for it and its open invitations:
+  # whoever got hold of the key may have invited themself. Idempotent.
   def revoke!(by: nil, ip: nil)
     return false if revoked?
 
     now = Time.current
     set(revoked_at: now, revoked_by_id: by&.id)
     Doorkeeper::AccessToken.where(im_api_token_id: id.to_s, revoked_at: nil).update_all(revoked_at: now)
+    cancel_open_invitations!(now)
     # The group's roles are of no use once the key is revoked. An atomic set,
     # not a save: the group is a system actor, which Actor#before_save refuses
     # to delete.
@@ -211,9 +218,13 @@ class ApiToken < ApplicationDocument
   # Users who get the expiry reminder: the creator and everyone holding
   # access-control.writer in the tenant, if their account may still log in.
   def reminder_recipients
-    cando = "#{app}/access-control.writer"
-    writer_ids = Actors::Mapping.where(tenant_id:, cached_candos: cando, deleted: false).distinct(:user_id)
+    writer_ids = access_control_writer_mappings.distinct(:user_id)
     User.login_allowed.where(:_id.in => (writer_ids + [created_by_id]).compact.uniq).to_a
+  end
+
+  # Does this person manage the access control of the token's tenant?
+  def access_control_writer?(user)
+    access_control_writer_mappings.where(user_id: user.id).exists?
   end
 
   # Field holding when the reminder for that many days was sent.
@@ -234,6 +245,17 @@ class ApiToken < ApplicationDocument
   end
 
   private
+
+  def access_control_writer_mappings
+    Actors::Mapping.where(tenant_id:, cached_candos: "#{app}/access-control.writer", deleted: false)
+  end
+
+  # Expired, not deleted: Invite.valid is what accepting and listing go by.
+  def cancel_open_invitations!(now)
+    open_invites = Invite.valid.where(api_token_id: id.to_s, :done.ne => true).pluck(:_id, :token)
+    Invite.where(:_id.in => open_invites.map(&:first)).update_all(valid_until: now) if open_invites.any?
+    @cancelled_invitation_tokens = open_invites.map(&:last)
+  end
 
   def generate_key
     return if key_digest.present?

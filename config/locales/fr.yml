@@ -40,6 +40,8 @@ fr:
       token_expired: Non autorisé. Le jeton de sécurité a expiré.
       token_invalid: Non autorisé. Le jeton de sécurité n'est pas valide.
       api_key_invalid: "Non autorisé. La clé API n'est pas valide, a été révoquée ou a expiré."
+      api_token_invitation: "Une clé API peut uniquement inviter à rejoindre son propre établissement, sans groupes d'accès."
+      api_token_protected_user: "Cette personne gère les droits d'accès de l'établissement. Une clé API ne peut pas la retirer."
       unauthenticated: Échec de la connexion. Le jeton de sécurité est invalide 
         ou manquant.
       otp_required: Connexion incomplète. Mot de passe à usage unique pas encore
