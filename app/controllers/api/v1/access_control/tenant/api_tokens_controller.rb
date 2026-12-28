@@ -66,7 +66,8 @@ class Api::V1::AccessControl::Tenant::ApiTokensController < Api::V1::JsonApiCont
   # meta.cancelled_invitation_tokens: the open invitations that ended with the
   # key. A caller that keeps its own copy of them has to drop it, or it would
   # take them for valid and never invite these people again.
-  # Also finds a revoked token, so that a call that failed midway can be repeated.
+  # Also finds a revoked token: a call that failed or whose answer got lost can be
+  # repeated and names the same invitations.
   def destroy
     record = ApiToken.for_tenant(current_tenant_actor.id, current_app_actor.name).find(params[:id])
     record.revoke!(by: current_user, ip: request.remote_ip.to_s.to_utf8.presence)

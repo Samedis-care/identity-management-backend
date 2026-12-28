@@ -49,6 +49,9 @@ class ApiToken < ApplicationDocument
   field :created_by_name, type: String
   field :reminder_14_sent_at, type: Time
   field :reminder_3_sent_at, type: Time
+  # Tokens of the open invitations #revoke! ended. Kept, so that a repeated call
+  # can still name them after the first answer got lost.
+  field :cancelled_invitation_tokens, type: Array
 
   attr_readonly :app, :tenant_id, :key_digest, :prefix, :expires_at, :created_by_id
 
@@ -195,9 +198,6 @@ class ApiToken < ApplicationDocument
     )
   end
 
-  # Tokens of the invitations the last #revoke! ended.
-  attr_reader :cancelled_invitation_tokens
-
   # Revokes the key, every access token issued for it and its open invitations:
   # whoever got hold of the key may have invited themself. Returns false if it
   # was revoked before; it then still finishes what a failed run left behind.
@@ -257,8 +257,11 @@ class ApiToken < ApplicationDocument
   # still be handed out by User#recent_invites for a day.
   def cancel_open_invitations!
     open_invites = Invite.valid.where(api_token_id: id.to_s, :done.ne => true).pluck(:_id, :token)
-    Invite.where(:_id.in => open_invites.map(&:first)).delete_all if open_invites.any?
-    @cancelled_invitation_tokens = open_invites.map(&:last)
+    return if open_invites.empty?
+
+    # before deleting: nothing else in IM can name them afterwards
+    add_to_set(cancelled_invitation_tokens: open_invites.map(&:last))
+    Invite.where(:_id.in => open_invites.map(&:first)).delete_all
   end
 
   def generate_key

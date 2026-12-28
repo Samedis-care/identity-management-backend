@@ -264,6 +264,17 @@ RSpec.describe 'Invitations and removals with an API token' do
       expect([response.status, json.dig('meta', 'cancelled_invitation_tokens').size, invites.count]).to eq([200, 1, 0])
     end
 
+    it 'names the same invitations again when it is repeated' do
+      invite
+      token = invites.first.token
+      answers = Array.new(2) do
+        delete "#{tokens_path}/#{api_token.id}", headers: bearer(person_token(writer))
+        [response.status, json.dig('meta', 'cancelled_invitation_tokens')]
+      end
+
+      expect(answers).to eq([[200, [token]], [200, [token]]])
+    end
+
     it 'answers an empty list without open invitations' do
       delete "#{tokens_path}/#{api_token.id}", headers: bearer(person_token(writer))
 
