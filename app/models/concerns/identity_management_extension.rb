@@ -28,6 +28,13 @@ module IdentityManagementExtension
     # the same user must not end their IdP session (Samedis-care/samedis-care-issues#3666).
     field :im_sso_provider, type: String
 
+    # What kind of principal this token stands for (TokenContext::KINDS); nil is
+    # a person's login. An API token's access token has no resource owner and
+    # points at its ApiToken instead (Samedis-care/samedis-care-issues#3940).
+    field :im_token_kind, type: String
+    field :im_api_token_id, type: String
+    index({ im_api_token_id: 1 }, { sparse: true, name: "access_token_api_token" })
+
     field :im_otp_required, type: Mongoid::Boolean
     field :im_otp_provided, type: Mongoid::Boolean
     field :im_otp_tries, type: Integer, default: 0
@@ -60,7 +67,9 @@ module IdentityManagementExtension
     before_save do
       # set boolean flag that requires checking if an otp
       # was provided for the token which is checked during JsonApiController#authorize
-      if !self.im_otp_required.eql?(false) && self.user.otp_enabled?
+      # `user&.`: a token without a person (an API token's) has no OTP. It is
+      # created with im_otp_required: false, so this only guards a bare save.
+      if !self.im_otp_required.eql?(false) && self.user&.otp_enabled?
         self.im_otp_required = true
 
         # Api::V1::Doorkeeper::TokensController#revoke kills a token immediately for
@@ -93,6 +102,9 @@ module IdentityManagementExtension
     belongs_to :user, foreign_key: :resource_owner_id, optional: true
 
     after_save do
+      # an API token's use is logged by ApiToken as its own event, without a user
+      next if im_api_token_id.present?
+
       if im_ip_previously_changed? ||
          im_navigator_previously_changed? ||
          im_app_previously_changed?

@@ -15,6 +15,7 @@ namespace :v1 do
       resources :users, only: %i(index show update destroy)
       resources :profiles
       resources :roles, only: %i(index show)
+      resources :api_tokens, only: %i(index show create update destroy)
     end
   end
 

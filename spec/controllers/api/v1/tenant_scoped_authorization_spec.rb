@@ -15,6 +15,7 @@ RSpec.describe 'tenant-scoped controller authorization', type: :model do
     Api::V1::AccessControl::Apps::Tenant::UsersController,
     Api::V1::AccessControl::Tenant::ProfilesController,
     Api::V1::AccessControl::Tenant::RolesController,
+    Api::V1::AccessControl::Tenant::ApiTokensController,
     Api::V1::Picker::TenantUsersController,
     Api::V1::App::Tenant::InvitationsController
   ].freeze

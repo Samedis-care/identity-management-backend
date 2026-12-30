@@ -499,7 +499,9 @@ class Actor < ApplicationDocument
 
   # filter for only structural actor types
   def self.tree_nodes
-    available.where(:_type.nin => [Actors::User, Actors::Mapping])
+    # an API token's group is no part of the tree a tenant member may see: only
+    # access-control.writer may see tokens (Samedis-care/samedis-care-issues#3940)
+    available.where(:_type.nin => [Actors::User, Actors::Mapping, Actors::ApiTokenGroup])
   end
 
   def self.users
@@ -577,23 +579,29 @@ class Actor < ApplicationDocument
     # don't have to guard against nil themselves.
     _candos = user.candos
     criteria.collect do |t|
-      {
-        id: t.id.to_s,
-        name: t.name,
-        short_name: t.short_name,
-        full_name: t.full_name,
-        title: t.title,
-        enterprises: t.enterprises,
-        candos: _candos.is_a?(Hash) ? (_candos.dig(t.id.to_s) || []) : [],
-        image: {
-          large: (t.image[:large].url rescue nil),
-          medium: (t.image[:medium].url rescue nil),
-          small: (t.image[:small].url rescue nil)
-        },
-        # the original upload, not the resized versions above
-        image_size: (t.image&.size rescue nil)
-      }
+      tenant_entry(t, _candos.is_a?(Hash) ? (_candos.dig(t.id.to_s) || []) : [])
     end
+  end
+
+  # One tenant as GET /api/v1/:app/user lists it, with the given candos. Also
+  # the single tenant of an API token (ApiTokenPrincipalSerializer).
+  def self.tenant_entry(t, candos)
+    {
+      id: t.id.to_s,
+      name: t.name,
+      short_name: t.short_name,
+      full_name: t.full_name,
+      title: t.title,
+      enterprises: t.enterprises,
+      candos:,
+      image: {
+        large: (t.image[:large].url rescue nil),
+        medium: (t.image[:medium].url rescue nil),
+        small: (t.image[:small].url rescue nil)
+      },
+      # the original upload, not the resized versions above
+      image_size: (t.image&.size rescue nil)
+    }
   end
 
   # Optional: on creation provides this actor

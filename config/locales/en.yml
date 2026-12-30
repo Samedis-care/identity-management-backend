@@ -37,6 +37,7 @@ en:
       missing_tenant_context: Tenant context is missing.
       token_expired: Not authorised. The security token has expired.
       token_invalid: Not authorised. The security token is invalid.
+      api_key_invalid: "Not authorised. The API key is invalid, revoked or expired."
       unauthenticated: Login failed. The security token is invalid or missing.
       otp_required: Login incomplete. One time password not yet provided.
       otp_invalid: One time password invalid or expired.
@@ -185,6 +186,11 @@ en:
       other: ' %{count} of %{total} records could not be deleted.'
   mongoid:
     attributes:
+      api_token:
+        name: "Name"
+        expires_at: "Expiry date"
+        role_ids: "Roles"
+        tenant_id: "Tenant"
       actor:
         short_name: Short name
       functionality:
@@ -240,6 +246,21 @@ en:
                 with this identifier.
             module:
               blank: must not be empty.
+        api_token:
+          attributes:
+            expires_at:
+              blank: "must not be empty."
+              in_the_past: "must be in the future."
+              too_far: "must be at most %{years} years ahead."
+            name:
+              blank: "must not be empty."
+              too_long: "is too long (at most %{count} characters)."
+            role_ids:
+              blank: "must contain at least one role."
+              invalid: "contain an invalid id."
+              not_available: "contain a role this tenant cannot assign."
+            tenant_id:
+              invalid: "is not available."
         role:
           attributes:
             description:
@@ -310,6 +331,13 @@ en:
       doorkeeper/access_token:
         one: Access Token
         other: Access Tokens
+  api_token_mailer:
+    expiry_reminder:
+      subject: "%{app_name}: API token \"%{name}\" expires on %{date}"
+      header: "An API token expires soon"
+      message: "The API token \"%{name}\" (%{prefix}…) of %{tenant} expires on %{date}."
+      action: "An expired token cannot be extended. To keep the integration working, create a new token in access control before that date and enter its key in the integration."
+      reason: "You receive this e-mail because you created the token or manage access control of %{tenant}."
   mailer:
     greeting: 'Hello %{user_name}.'
     manual_link_instructions: >-

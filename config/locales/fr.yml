@@ -39,6 +39,7 @@ fr:
       missing_tenant_context: Le contexte du locataire est manquant.
       token_expired: Non autorisé. Le jeton de sécurité a expiré.
       token_invalid: Non autorisé. Le jeton de sécurité n'est pas valide.
+      api_key_invalid: "Non autorisé. La clé API n'est pas valide, a été révoquée ou a expiré."
       unauthenticated: Échec de la connexion. Le jeton de sécurité est invalide 
         ou manquant.
       otp_required: Connexion incomplète. Mot de passe à usage unique pas encore
@@ -200,6 +201,11 @@ fr:
       other: " %{count} enregistrements sur %{total} n'ont pas pu être supprimés."
   mongoid:
     attributes:
+      api_token:
+        name: "Nom"
+        expires_at: "Date d'expiration"
+        role_ids: "Rôles"
+        tenant_id: "Client"
       actor:
         short_name: Nom court
       functionality:
@@ -256,6 +262,21 @@ fr:
                 avec cet identifiant.
             module:
               blank: ne doit pas être vide.
+        api_token:
+          attributes:
+            expires_at:
+              blank: "ne doit pas être vide."
+              in_the_past: "doit être dans le futur."
+              too_far: "doit être au plus %{years} ans dans le futur."
+            name:
+              blank: "ne doit pas être vide."
+              too_long: "est trop long (%{count} caractères au maximum)."
+            role_ids:
+              blank: "doivent contenir au moins un rôle."
+              invalid: "contiennent un identifiant non valide."
+              not_available: "contiennent un rôle que ce client ne peut pas attribuer."
+            tenant_id:
+              invalid: "n'est pas disponible."
         role:
           attributes:
             description:
@@ -341,6 +362,13 @@ fr:
         one: Jeton d'accès
         many: Jetons d'accès
         other: Jetons d'accès
+  api_token_mailer:
+    expiry_reminder:
+      subject: "%{app_name} : le jeton API « %{name} » expire le %{date}"
+      header: "Un jeton API expire bientôt"
+      message: "Le jeton API « %{name} » (%{prefix}…) de %{tenant} expire le %{date}."
+      action: "Un jeton expiré ne peut pas être prolongé. Pour que l'intégration continue de fonctionner, créez un nouveau jeton dans la gestion des accès avant cette date et saisissez sa clé dans l'intégration."
+      reason: "Vous recevez cet e-mail parce que vous avez créé le jeton ou que vous gérez les accès de %{tenant}."
   mailer:
     greeting: 'Bonjour %{user_name}.'
     manual_link_instructions: >-

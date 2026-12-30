@@ -21,6 +21,7 @@ module ApacMigration
     # Tenant-scoped or identity-adjacent collections deliberately NOT copied.
     EXCLUDED = {
       'account_activities' => 'audit log, regenerates; would carry EU login/IP data',
+      'api_tokens'         => 'credentials for the EU instance; a tenant creates new ones on the APAC cluster',
       'downloads'          => 'transient export artifacts',
       'suppression_lists'  => 'global EU mail suppression',
       'email_blacklists'   => 'global EU mail blacklist'

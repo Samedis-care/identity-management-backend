@@ -38,6 +38,7 @@ nl:
       missing_tenant_context: Tenantcontext ontbreekt.
       token_expired: Niet bevoegd. Het beveiligingstoken is verlopen.
       token_invalid: Niet bevoegd. Het beveiligingstoken is ongeldig.
+      api_key_invalid: "Niet bevoegd. De API-sleutel is ongeldig, ingetrokken of verlopen."
       unauthenticated: Inloggen mislukt. Het beveiligingstoken is ongeldig of 
         ontbreekt.
       otp_required: Inloggen onvolledig. Eenmalig wachtwoord nog niet opgegeven.
@@ -188,6 +189,11 @@ nl:
       other: '%{count}van %{total} records kon niet worden verwijderd.'
   mongoid:
     attributes:
+      api_token:
+        name: "Naam"
+        expires_at: "Vervaldatum"
+        role_ids: "Rollen"
+        tenant_id: "Tenant"
       actor:
         short_name: Korte naam
       functionality:
@@ -243,6 +249,21 @@ nl:
                 met deze identifier.
             module:
               blank: mag niet leeg zijn.
+        api_token:
+          attributes:
+            expires_at:
+              blank: "mag niet leeg zijn."
+              in_the_past: "moet in de toekomst liggen."
+              too_far: "mag hoogstens %{years} jaar in de toekomst liggen."
+            name:
+              blank: "mag niet leeg zijn."
+              too_long: "is te lang (hoogstens %{count} tekens)."
+            role_ids:
+              blank: "moeten minstens één rol bevatten."
+              invalid: "bevatten een ongeldige id."
+              not_available: "bevatten een rol die deze tenant niet kan toekennen."
+            tenant_id:
+              invalid: "is niet beschikbaar."
         role:
           attributes:
             description:
@@ -313,6 +334,13 @@ nl:
       doorkeeper/access_token:
         one: Toegangstoken
         other: Toegangstokens
+  api_token_mailer:
+    expiry_reminder:
+      subject: "%{app_name}: API-token \"%{name}\" verloopt op %{date}"
+      header: "Een API-token verloopt binnenkort"
+      message: "Het API-token \"%{name}\" (%{prefix}…) van %{tenant} verloopt op %{date}."
+      action: "Een verlopen token kan niet worden verlengd. Maak vóór die datum in het toegangsbeheer een nieuw token aan en vul de sleutel ervan in de integratie in, zodat de integratie blijft werken."
+      reason: "U ontvangt deze e-mail omdat u het token hebt aangemaakt of het toegangsbeheer van %{tenant} beheert."
   mailer:
     greeting: 'Hallo %{user_name}.'
     manual_link_instructions: >-

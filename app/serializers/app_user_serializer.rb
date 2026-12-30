@@ -79,6 +79,12 @@ class AppUserSerializer
     end
   end
 
+  # Who the token stands for (TokenContext). Always a person here: an API
+  # token's /user answer comes from ApiTokenPrincipalSerializer.
+  attribute :token_context do
+    TokenContext.for_user
+  end
+
   attribute :otp_provisioning_qr_code do |user, params|
     if user.otp_enable.present? && user.otp_secret_key.present?
       RQRCode::QRCode.new(user.get_provisioning_uri, level: :l).as_svg(
@@ -161,6 +167,21 @@ class AppUserSerializer
           end
           boolean :otp_enabled, description: 'if true the login needs to present an input for sending an OTP with the login'
           boolean :otp_provided, description: 'if otp_enabled this will be true if an OTP was provided to signal the login is complete'
+          object :token_context, description: <<~EOF do
+            Who the bearer token stands for. `kind` is `user` for a person's login and
+            `api_token` for a tenant's API token. An API token's answer has the same
+            attributes, but no email, no actor and no OTP, exactly one tenant (the
+            token's) with the token's candos, and `expires_at` of the key.
+          EOF
+            string :kind, enum: TokenContext::KINDS, description: 'kind of principal behind the token'
+            string :tenant_id, nullable: true, description: 'the only tenant an API token acts in; null for a person'
+            object :origin, nullable: true, description: 'what issued the token; null for a person`s login' do
+              string :type, description: 'e.g. api_token'
+              string :id, description: 'id of the API token'
+            end
+          end
+          string :expires_at, format: 'date-time', nullable: true,
+                              description: 'only for an API token: when its key expires'
           string :otp_provisioning_qr_code, description: 'only when enabling OTP/MFA this will show an SVG image with a QR code to scan from an authenticator app'
           string :otp_secret_key, description: 'only when enabling OTP/MFA this will show the secret key to set up an authenticator app'
           array :otp_backup_codes, description: 'only after enabling OTP/MFA this will once show backup codes' do

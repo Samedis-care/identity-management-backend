@@ -1,0 +1,23 @@
+<%= tag.h3 style: @tag_style.h3 do %>
+  <%= @texts[:header] %>
+<% end %>
+
+<%= tag.p style: @tag_style.p do %>
+  <%= t('mailer.greeting', user_name: @user.name) %>
+<% end %>
+
+<%= tag.p style: @tag_style.p do %>
+  <%= @texts[:message] %>
+<% end %>
+
+<%= tag.p style: @tag_style.p do %>
+  <%= @texts[:action] %>
+<% end %>
+
+<%= tag.p style: @tag_style.small do %>
+  <%= @texts[:reason] %>
+<% end %>
+
+<%= tag.p style: @tag_style.p do %>
+  <%= t('mailer.regards', app_name: @app.full_name) %>
+<% end %>

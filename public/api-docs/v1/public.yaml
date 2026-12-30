@@ -394,6 +394,76 @@ components:
           nullable: true
           description: size of the uploaded image in bytes (the original, not the
             resized versions)
+    ApiTokenSerializer:
+      type: object
+      description: the main attributes of this record
+      properties:
+        id:
+          type: string
+          readOnly: true
+          description: unique record id
+        tenant_id:
+          type: string
+          readOnly: true
+          description: the tenant the token belongs to and acts in
+        name:
+          type: string
+          description: name of the integration that uses the token, at most 100 characters
+        prefix:
+          type: string
+          readOnly: true
+          description: first characters of the key, to recognise it
+        app:
+          type: string
+          readOnly: true
+          description: the app the token is valid for
+        role_ids:
+          type: array
+          description: ids of the roles the token holds; at least one, from the roles
+            this tenant`s profiles may have
+          items:
+            type: string
+        key:
+          type: string
+          readOnly: true
+          nullable: true
+          description: the plain key; only in the answer to creating the token, never
+            again
+        expires_at:
+          type: string
+          format: date-time
+          description: mandatory on creation, at most 2 years ahead; cannot be changed
+        last_used_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: last exchange of the key or lookup of its principal
+        revoked_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: when it was revoked
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+          description: created date
+        created_by_id:
+          type: string
+          readOnly: true
+          nullable: true
+          description: id of the user who created it
+        created_by_name:
+          type: string
+          readOnly: true
+          nullable: true
+          description: name of that user at the time
+        active:
+          type: boolean
+          readOnly: true
+          description: neither revoked nor expired
     AppAdminOverviewSerializer:
       type: object
       description: the main attributes of this record
@@ -1020,6 +1090,40 @@ components:
           type: boolean
           description: if otp_enabled this will be true if an OTP was provided to
             signal the login is complete
+        token_context:
+          type: object
+          description: |
+            Who the bearer token stands for. `kind` is `user` for a person's login and
+            `api_token` for a tenant's API token. An API token's answer has the same
+            attributes, but no email, no actor and no OTP, exactly one tenant (the
+            token's) with the token's candos, and `expires_at` of the key.
+          properties:
+            kind:
+              type: string
+              enum:
+              - user
+              - api_token
+              description: kind of principal behind the token
+            tenant_id:
+              type: string
+              nullable: true
+              description: the only tenant an API token acts in; null for a person
+            origin:
+              type: object
+              nullable: true
+              description: what issued the token; null for a person`s login
+              properties:
+                type:
+                  type: string
+                  description: e.g. api_token
+                id:
+                  type: string
+                  description: id of the API token
+        expires_at:
+          type: string
+          format: date-time
+          nullable: true
+          description: 'only for an API token: when its key expires'
         otp_provisioning_qr_code:
           type: string
           description: only when enabling OTP/MFA this will show an SVG image with
@@ -2420,6 +2524,11 @@ paths:
         - `password` - Login with email and password
         - `refresh_token` - Refresh an expired access token
         - `recovery_email` - Login with recovery email
+        - `api_key` - Exchange a tenant`s API key for an access token of at most one hour,
+          without a refresh token. The answer is not the JSON:API user document: it holds
+          `token_type`, `access_token`, `expires_in`, `token_context` and `meta`. The
+          access token is accepted by `GET /api/v1/{app}/user` only, which answers with the
+          token`s tenant and candos.
 
         On successful login, the user is automatically added to the app's container.
 
@@ -2448,7 +2557,13 @@ paths:
                   - password
                   - refresh_token
                   - recovery_email
+                  - api_key
                   description: The OAuth2 grant type
+                api_key:
+                  type: string
+                  description: The API key (for grant_type "api_key"), shown once
+                    when the token was created
+                  format: password
                 username:
                   type: string
                   description: The email that the user registered with
@@ -2550,6 +2665,10 @@ paths:
                   expires_in:
                     type: number
                     description: OAuth2 token expiry in seconds (same as meta.expires_in)
+                  token_context:
+                    type: object
+                    description: Only for grant_type api_key, see token_context in
+                      AppUserSerializer
         '400':
           description: Invalid request (e.g. unsupported grant_type, invalid app)
           content:
@@ -2560,7 +2679,8 @@ paths:
                   meta:
                     "$ref": "#/components/schemas/meta"
         '401':
-          description: Invalid credentials or account locked
+          description: Invalid credentials or account locked; for grant_type api_key
+            an unknown, revoked or expired key, or a key of another app (error api_key_invalid)
           content:
             application/json:
               schema:

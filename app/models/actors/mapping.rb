@@ -16,6 +16,10 @@ module Actors
     after_destroy :user_cache_expire!
 
     validates :map_actor_id, presence: true
+    # An API token's group holds the token's roles and nobody else's
+    # (Samedis-care/samedis-care-issues#3940). Checked here, not only in
+    # Actors::ApiTokenGroup#map_into!, because Actors::Group.where includes it.
+    validate :parent_takes_members
     belongs_to :mapped_into, class_name: '::Actor', primary_key: :map_actor_id, inverse_of: :mappings, optional: true
 
     belongs_to :user, class_name: '::User', optional: true, inverse_of: nil
@@ -42,6 +46,10 @@ module Actors
     #     self.user = map_user
     #   end
     # end
+
+    def parent_takes_members
+      errors.add(:parent_id, :invalid) if Actor.where(_id: parent_id, _type: Actors::ApiTokenGroup.name).exists?
+    end
 
     def ensure_user_data
       _user = self.map_actor.user
