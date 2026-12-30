@@ -45,6 +45,8 @@ de:
       token_expired: Nicht autorisiert. Das Sicherheitstoken ist abgelaufen.
       token_invalid: Nicht autorisiert. Das Sicherheitstoken ist ungültig.
       api_key_invalid: "Nicht autorisiert. Der API-Schlüssel ist ungültig, widerrufen oder abgelaufen."
+      api_token_invitation: "Ein API-Schlüssel darf nur zum einfachen Beitritt in die eigene Einrichtung einladen, ohne Zugriffsgruppen."
+      api_token_protected_user: "Diese Person verwaltet die Zugriffsrechte der Einrichtung. Ein API-Schlüssel kann sie nicht entfernen."
       unauthenticated: Anmeldung fehlgeschlagen. Der Sicherheitstoken ist 
         ungültig oder fehlt.
       otp_required: Anmeldung unvollständig. Einmalpasswort noch nicht 

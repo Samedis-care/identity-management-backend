@@ -1,6 +1,8 @@
 # This controller handles a single users own data
 # For the users of an App look at users_controller !
 class Api::V1::App::UserController < Api::V1::JsonApiController
+  include ApiTokenAccess
+
   API = :internal
 
   MODEL_BASE = User
@@ -18,9 +20,9 @@ class Api::V1::App::UserController < Api::V1::JsonApiController
   undef_method :show
 
   # An API token's access token (Samedis-care/samedis-care-issues#3940) is no
-  # User and authenticates nothing in IM except reading this answer: the
-  # principal behind it, limited to the token's tenant and candos. For every
-  # other action devise does not accept it, so it gets a 401.
+  # User and gets this answer instead: the principal behind it, limited to the
+  # token's tenant and candos. Devise does not accept it for the other actions
+  # here, so they answer 401 (what else it may do: ApiTokenAccess).
   # One condition, never `only:` plus `if:`: skip_before_action skips when EITHER
   # holds, which would drop authentication and the OTP check for every person.
   skip_before_action :authenticate_user!, :authorize, if: :api_token_principal_request?
@@ -88,25 +90,14 @@ class Api::V1::App::UserController < Api::V1::JsonApiController
     action_name.eql?('index') && api_token_access_token.present?
   end
 
-  def api_token_access_token
-    return @api_token_access_token if defined?(@api_token_access_token)
-
-    token = bearer_token.present? ? Doorkeeper::AccessToken.by_token(bearer_token) : nil
-    @api_token_access_token = token && TokenContext.kind_of(token).eql?(TokenContext::KIND_API_TOKEN) ? token : nil
-  end
-
   # Rejects as soon as the key is revoked or expired, even while the access
   # token issued for it would still be valid.
   def render_api_token_principal
-    access_token = api_token_access_token
-    api_token = ApiToken.where(_id: access_token.im_api_token_id).first
-    unless access_token.accessible? && api_token&.usable? && api_token.app.eql?(current_app)
-      render_jsonapi_error(I18n.t('auth.error.token_invalid'), 'token_invalid', 401) and return
-    end
+    return render_api_token_invalid unless current_api_token
 
-    api_token.touch_last_used!
-    render_serialized_record(record: api_token, use_serializer: ApiTokenPrincipalSerializer,
-                             meta: { app: api_token.app })
+    current_api_token.touch_last_used!
+    render_serialized_record(record: current_api_token, use_serializer: ApiTokenPrincipalSerializer,
+                             meta: { app: current_api_token.app })
   end
 
   def record_update

@@ -437,9 +437,10 @@ OmniAuth.config.full_host = ENV['API_HOST']
 # An API token's access token has no resource owner; devise-doorkeeper would call
 # User.find(nil) on it and raise, which BaseControllerMethods turns into a 404.
 # Declaring the strategy not applicable instead leaves current_user nil, so
-# authenticate_user! answers 401 on every IM endpoint. GET /api/v1/:app/user
-# resolves such a token itself (Api::V1::App::UserController). A later token
-# kind (MCP, #4185) is kept out the same way until it is let in on purpose.
+# authenticate_user! answers 401 on every IM endpoint that does not let such a
+# token in itself: GET /api/v1/:app/user and the actions named with
+# ApiTokenAccess.allow_api_token. A later token kind (MCP, #4185) is kept out
+# the same way until it is let in on purpose.
 module DeviseDoorkeeperUserTokensOnly
   def valid?
     return false unless super

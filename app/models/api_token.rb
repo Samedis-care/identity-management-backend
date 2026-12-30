@@ -8,8 +8,10 @@
 # short prefix to recognise it in lists. A client exchanges the key at
 # POST /api/v1/:app/oauth/token (grant_type=api_key) for an access token of at
 # most ACCESS_TOKEN_LIFETIME, without a refresh token. That access token
-# resolves at GET /api/v1/:app/user to this tenant and its candos only, and
-# authenticates nothing else in IM.
+# resolves at GET /api/v1/:app/user to this tenant and its candos only. Besides
+# that it is let into single actions by ApiTokenAccess.allow_api_token:
+# inviting staff, cancelling these invitations and removing a user from the
+# tenant. Everything else in IM answers 401.
 class ApiToken < ApplicationDocument
   include Mongoid::Document
   include Mongoid::Timestamps
@@ -47,6 +49,9 @@ class ApiToken < ApplicationDocument
   field :created_by_name, type: String
   field :reminder_14_sent_at, type: Time
   field :reminder_3_sent_at, type: Time
+  # Tokens of the open invitations #revoke! ended. Kept, so that a repeated call
+  # can still name them after the first answer got lost.
+  field :cancelled_invitation_tokens, type: Array
 
   attr_readonly :app, :tenant_id, :key_digest, :prefix, :expires_at, :created_by_id
 
@@ -195,29 +200,38 @@ class ApiToken < ApplicationDocument
     )
   end
 
-  # Revokes the key and every access token issued for it. Idempotent.
+  # Revokes the key, every access token issued for it and its open invitations:
+  # whoever got hold of the key may have invited themself. Returns false if it
+  # was revoked before; it then still finishes what a failed run left behind.
   def revoke!(by: nil, ip: nil)
-    return false if revoked?
-
     now = Time.current
-    set(revoked_at: now, revoked_by_id: by&.id)
+    first_time = !revoked?
+    if first_time
+      # before the clean-up, so that nothing new is issued for the key meanwhile
+      set(revoked_at: now, revoked_by_id: by&.id)
+      AccountActivity.log_api_token!(self, AccountActivity::EVENT_API_TOKEN_REVOKED, by:, ip:)
+    end
     Doorkeeper::AccessToken.where(im_api_token_id: id.to_s, revoked_at: nil).update_all(revoked_at: now)
+    cancel_open_invitations!
     # The group's roles are of no use once the key is revoked. An atomic set,
     # not a save: the group is a system actor, which Actor#before_save refuses
     # to delete.
     group&.set(deleted: true)
-    AccountActivity.log_api_token!(self, AccountActivity::EVENT_API_TOKEN_REVOKED, by:, ip:)
-    true
+    first_time
   end
 
   # Users who get the expiry reminder: the creator, while still in the tenant,
   # and everyone holding access-control.writer there, if their account may still
   # log in.
   def reminder_recipients
-    members = Actors::Mapping.where(tenant_id:, deleted: false)
-    user_ids = members.where(cached_candos: "#{app}/access-control.writer").distinct(:user_id)
-    user_ids |= members.where(user_id: created_by_id).distinct(:user_id) if created_by_id
+    user_ids = access_control_writer_mappings.distinct(:user_id)
+    user_ids |= member_mappings.where(user_id: created_by_id).distinct(:user_id) if created_by_id
     User.login_allowed.where(:_id.in => user_ids.compact).to_a
+  end
+
+  # Does this person manage the access control of the token's tenant?
+  def access_control_writer?(user)
+    access_control_writer_mappings.where(user_id: user.id).exists?
   end
 
   # Field holding when the reminder for that many days was sent.
@@ -238,6 +252,25 @@ class ApiToken < ApplicationDocument
   end
 
   private
+
+  def member_mappings
+    Actors::Mapping.where(tenant_id:, deleted: false)
+  end
+
+  def access_control_writer_mappings
+    member_mappings.where(cached_candos: "#{app}/access-control.writer")
+  end
+
+  # Deleted like an invitation that is cancelled by hand: an expired one would
+  # still be handed out by User#recent_invites for a day.
+  def cancel_open_invitations!
+    open_invites = Invite.valid.where(api_token_id: id.to_s, :done.ne => true).pluck(:_id, :token)
+    return if open_invites.empty?
+
+    # before deleting: nothing else in IM can name them afterwards
+    add_to_set(cancelled_invitation_tokens: open_invites.map(&:last))
+    Invite.where(:_id.in => open_invites.map(&:first)).delete_all
+  end
 
   def generate_key
     return if key_digest.present?

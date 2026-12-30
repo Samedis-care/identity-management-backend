@@ -8,7 +8,10 @@ class AccountActivity < ApplicationDocument
   EVENT_API_TOKEN_CREATED = 'api_token_created'.freeze
   EVENT_API_TOKEN_USED = 'api_token_used'.freeze
   EVENT_API_TOKEN_REVOKED = 'api_token_revoked'.freeze
-  API_TOKEN_EVENTS = [EVENT_API_TOKEN_CREATED, EVENT_API_TOKEN_USED, EVENT_API_TOKEN_REVOKED].freeze
+  EVENT_API_TOKEN_REMOVED_USER = 'api_token_removed_user'.freeze
+  API_TOKEN_EVENTS = [
+    EVENT_API_TOKEN_CREATED, EVENT_API_TOKEN_USED, EVENT_API_TOKEN_REVOKED, EVENT_API_TOKEN_REMOVED_USER
+  ].freeze
 
   field :user_id, type: BSON::ObjectId
   field :token_id, type: String
@@ -25,6 +28,8 @@ class AccountActivity < ApplicationDocument
   field :tenant_id, type: BSON::ObjectId
   # The person who created or revoked the API token.
   field :by_user_id, type: BSON::ObjectId
+  # The person whose access to the tenant the API token removed.
+  field :target_user_id, type: BSON::ObjectId
 
   QUICKFILTER_COLUMNS = [:app, :navigator]
   search_in *QUICKFILTER_COLUMNS
@@ -38,7 +43,7 @@ class AccountActivity < ApplicationDocument
   index({ api_token_id: 1, created_at: -1 },
         { partial_filter_expression: { api_token_id: { '$exists': true } }, name: 'account_activity_api_token' })
 
-  def self.log_api_token!(api_token, event, by: nil, access_token: nil, ip: nil, navigator: nil)
+  def self.log_api_token!(api_token, event, by: nil, access_token: nil, target_user: nil, ip: nil, navigator: nil)
     raise ArgumentError, "unknown API token event #{event}" unless API_TOKEN_EVENTS.include?(event)
 
     create!(
@@ -47,6 +52,7 @@ class AccountActivity < ApplicationDocument
       tenant_id: api_token.tenant_id,
       app: api_token.app,
       by_user_id: by&.id,
+      target_user_id: target_user&.id,
       token_id: access_token&.id&.to_s,
       ip:,
       navigator:
