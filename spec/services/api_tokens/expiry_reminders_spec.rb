@@ -41,6 +41,16 @@ RSpec.describe ApiTokens::ExpiryReminders do
     expect(deliveries.flat_map(&:to)).to contain_exactly(writer.email, other_writer.email)
   end
 
+  it 'leaves out a creator who has left the tenant' do
+    # what DELETE /access_control/tenant/:tenant_id/users/:id does
+    member = User.find(reader.id).tap { it.tenant_context = tenant.id }
+    member.access_group_ids = []
+    member.save(validate: false)
+    described_class.new.call
+
+    expect(deliveries.flat_map(&:to)).to contain_exactly(writer.email, other_writer.email)
+  end
+
   it 'sends nothing for a revoked token' do
     api_token.revoke!
     described_class.new.call
