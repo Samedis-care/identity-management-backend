@@ -50,6 +50,35 @@ RSpec.describe ApiToken do
     end
   end
 
+  describe '#candos' do
+    let(:api_token) { described_class.find(create_api_token(role_ids: [sync_role.id, reader_role.id]).id) }
+    let(:candos) { described_class.find(api_token.id).candos }
+
+    before { api_token }
+
+    it 'come from the roles of the token' do
+      expect(candos).to eq(["#{im_app.name}/access-control.reader", "#{im_app.name}/inventories.reader"])
+    end
+
+    it 'lose a role that was taken from the tenant' do
+      sync_group.set(role_ids: [])
+
+      expect(candos).to eq(["#{im_app.name}/access-control.reader"])
+    end
+
+    it 'lose a role whose last group in the tenant was deleted' do
+      sync_group.set(deleted: true)
+
+      expect(candos).to eq(["#{im_app.name}/access-control.reader"])
+    end
+
+    it 'are empty without an organization' do
+      organization.set(deleted: true)
+
+      expect(candos).to eq([])
+    end
+  end
+
   describe 'OTP' do
     let(:api_token) { create_api_token }
 

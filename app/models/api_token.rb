@@ -160,11 +160,13 @@ class ApiToken < ApplicationDocument
   end
 
   # The token's candos, from its group's roles, limited to its app. Computed on
-  # each call: a change of roles takes effect on the next GET /user.
+  # each call: a change of roles takes effect on the next GET /user. So does a
+  # role the tenant no longer has: nobody watches a key the way a person's
+  # profile is looked after, so it does not keep such a role.
   def candos
     return [] unless group
 
-    functionality_ids = Role.available.where(:_id.in => group.role_ids)
+    functionality_ids = Role.available.where(:_id.in => group.role_ids & tenant_role_ids)
                             .pluck(:functionality_ids).flatten.compact.uniq
     Functionality.available.where(:_id.in => functionality_ids)
                  .collect(&:cando)
@@ -218,11 +220,13 @@ class ApiToken < ApplicationDocument
     first_time
   end
 
-  # Users who get the expiry reminder: the creator and everyone holding
-  # access-control.writer in the tenant, if their account may still log in.
+  # Users who get the expiry reminder: the creator, while still in the tenant,
+  # and everyone holding access-control.writer there, if their account may still
+  # log in.
   def reminder_recipients
-    writer_ids = access_control_writer_mappings.distinct(:user_id)
-    User.login_allowed.where(:_id.in => (writer_ids + [created_by_id]).compact.uniq).to_a
+    user_ids = access_control_writer_mappings.distinct(:user_id)
+    user_ids |= member_mappings.where(user_id: created_by_id).distinct(:user_id) if created_by_id
+    User.login_allowed.where(:_id.in => user_ids.compact).to_a
   end
 
   # Does this person manage the access control of the token's tenant?
@@ -249,8 +253,12 @@ class ApiToken < ApplicationDocument
 
   private
 
+  def member_mappings
+    Actors::Mapping.where(tenant_id:, deleted: false)
+  end
+
   def access_control_writer_mappings
-    Actors::Mapping.where(tenant_id:, cached_candos: "#{app}/access-control.writer", deleted: false)
+    member_mappings.where(cached_candos: "#{app}/access-control.writer")
   end
 
   # Deleted like an invitation that is cancelled by hand: an expired one would
@@ -295,8 +303,16 @@ class ApiToken < ApplicationDocument
     end
     return errors.add(:tenant_id, :invalid) unless tenant
 
-    available = (tenant.available_role_ids || []).collect(&:to_s)
-    errors.add(:role_ids, :not_available) if (role_ids - available).any?
+    errors.add(:role_ids, :not_available) if (role_ids - tenant_role_ids.collect(&:to_s)).any?
+  end
+
+  # Roles the groups of the tenant's organization have. Unlike
+  # Tenant#available_role_ids without those of deleted groups.
+  def tenant_role_ids
+    organization = tenant&.organization
+    return [] unless organization
+
+    organization.descendants.available.groups.pluck(:role_ids).flatten.compact.uniq
   end
 
   # A reminder whose day has already passed at creation is not sent: the
